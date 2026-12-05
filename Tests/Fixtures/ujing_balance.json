@@ -1,0 +1,36 @@
+{
+  "code": 0,
+  "message": "success",
+  "data": {
+    "id": 80001,
+    "userId": 80001,
+    "userMobile": "00000000000",
+    "franchiseeMobile": "00000000000",
+    "franchiseeId": 80001,
+    "serviceSubjectId": 90001,
+    "serviceSubjectName": "天津工业大学",
+    "franchiseeName": "",
+    "giftBalance": 0,
+    "rechargeBalance": 1234,
+    "recharged": 1,
+    "firstRechargeTime": "2000-01-01T00:00:00Z",
+    "createdAt": "2000-01-01T00:00:00Z",
+    "updatedAt": "2000-01-01T00:00:00Z",
+    "isDisable": 0,
+    "isBillRefundStatus": 1,
+    "appJumpPath": "",
+    "category": [
+      3,
+      4
+    ],
+    "giftAmount": 0,
+    "channelBalance": 1234,
+    "giftChannelBalance": 0,
+    "isDisableChannelBalance": 0,
+    "mobile": "00000000000",
+    "waterOnlySinglePay": 0,
+    "waterSignWechatPayMiniConfig": 0,
+    "alipayMiniBuyBillEnable": 1,
+    "lbUserId": 80001
+  }
+}
