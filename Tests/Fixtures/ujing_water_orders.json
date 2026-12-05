@@ -1,0 +1,42 @@
+{
+  "code": 0,
+  "message": "success",
+  "data": [
+    {
+      "id": 80001,
+      "storeName": "示例楼-饮水机",
+      "payPrice": 0.28,
+      "payMode": 4,
+      "payModeName": "小票支付",
+      "no": "80001",
+      "createAt": "2000-01-01T00:00:00Z",
+      "paidAt": "2000-01-01T00:00:00Z",
+      "payFlag": 1,
+      "payment": 0.28
+    },
+    {
+      "id": 80002,
+      "storeName": "示例楼-饮水机",
+      "payPrice": 0.28,
+      "payMode": 4,
+      "payModeName": "小票支付",
+      "no": "80002",
+      "createAt": "2000-01-01T00:00:00Z",
+      "paidAt": "2000-01-01T00:00:00Z",
+      "payFlag": 1,
+      "payment": 0.06
+    },
+    {
+      "id": 80003,
+      "storeName": "示例楼-饮水机",
+      "payPrice": 0.28,
+      "payMode": 4,
+      "payModeName": "小票支付",
+      "no": "80003",
+      "createAt": "2000-01-01T00:00:00Z",
+      "paidAt": "2000-01-01T00:00:00Z",
+      "payFlag": 1,
+      "payment": 0.23
+    }
+  ]
+}
