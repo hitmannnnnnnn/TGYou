@@ -1,6 +1,6 @@
 // U净测试使用合成数据
 import XCTest
-@testable import SchedR
+@testable import TGYou
 
 /// U净 接口层与本地存储。
 ///
