@@ -49,7 +49,16 @@ enum WasherProgress {
     }
 
     static func deadline(_ order: Order, now: Date, previous: Date?, lastSeconds: Int?) -> Date? {
-        guard !order.closed, order.remainTime > 0 else { return nil }
+        guard !order.closed, order.status != "29" else { return nil }
+        if order.remainTime <= 0 {
+            guard order.inProgress, order.workMinutes > 0, !order.washStartTime.isEmpty else { return nil }
+            let formatter = ISO8601DateFormatter()
+            let plain = formatter.date(from: order.washStartTime)
+            formatter.formatOptions.insert(.withFractionalSeconds)
+            guard let start = plain ?? formatter.date(from: order.washStartTime), start <= now else { return nil }
+            let end = start.addingTimeInterval(Double(order.workMinutes) * 60)
+            return end > now ? end : nil
+        }
         if lastSeconds == order.remainTime, let previous { return previous }
         return now.addingTimeInterval(Double(order.remainTime))
     }

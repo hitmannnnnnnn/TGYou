@@ -373,6 +373,9 @@ enum UJingModels {
         var payFlag: Int
         /// 剩余秒数（进行中的订单才有意义）
         var remainTime: Int
+        var washStartTime: String = ""
+        var workMinutes: Int = 0
+        var inProgress: Bool { ["21", "22", "24", "30", "40"].contains(status) }
 
         var finished: Bool { status == "50" }
         /// 下单时间（本地时区，`2026-12-02 17:55`）
@@ -381,9 +384,10 @@ enum UJingModels {
             ["51", "53"].contains(status) || statusRemark.contains("超时未启动")
                 || statusRemark.contains("已取消") || statusRemark == "订单取消"
         }
-        var closed: Bool { finished || cancelled }
+        var closed: Bool { finished || cancelled || status == "52" }
         var statusText: String {
             if cancelled { return "已取消" }
+            if status == "52" { return "启动失败" }
             if !statusRemark.isEmpty { return statusRemark }
             if remainTime > 0 { return "洗衣中" }
             return status.isEmpty ? "待刷新" : status
@@ -415,7 +419,9 @@ enum UJingModels {
                     status: string(item["status"]),
                     statusRemark: (item["statusRemark"] as? String) ?? "",
                     payFlag: int(item["payFlag"]),
-                    remainTime: int(item["remainTime"])
+                    remainTime: int(item["remainTime"]),
+                    washStartTime: string(item["washStartTime"]),
+                    workMinutes: int(item["workTime"])
                 )
             )
         }

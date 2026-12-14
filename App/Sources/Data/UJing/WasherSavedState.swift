@@ -22,6 +22,8 @@ struct WasherDraft: Codable, Equatable {
     var device: WasherOrder.Device?
     var program: WasherOrder.Program?
     var addons: [String: Int]
+    var deadline: Date?
+    var lastSeconds: Int?
 }
 struct WasherSavedState: Codable, Equatable {
     var favorites: [SavedWasher] = []

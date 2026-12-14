@@ -52,7 +52,7 @@ struct WasherOrderView: View {
                         Text(order.deviceText)
                         LabeledContent("状态", value: order.statusText)
                         if let end = state.endsAt {
-                            LabeledContent("剩余时间") {
+                            LabeledContent(order.remainTime > 0 ? "剩余时间" : "预计剩余") {
                                 Text(timerInterval: Date.distantPast...end, countsDown: true)
                                     .monospacedDigit().multilineTextAlignment(.trailing)
                             }
@@ -346,7 +346,10 @@ final class WasherOrderState: ObservableObject {
     @Published var reminderText = ""
     @Published var lastResult = ""
     @Published var verifying = false
-    var canPay: Bool { !paymentConfirmed && !verifying && endsAt == nil && currentOrder?.closed != true }
+    var canPay: Bool {
+        !paymentConfirmed && !verifying && endsAt == nil && currentOrder?.closed != true
+            && currentOrder?.inProgress != true && currentOrder?.status != "29" && currentOrder?.status != "20"
+    }
     var waitingForPaymentReturn = false
     private let savedStore = WasherSavedStore()
     private var saved = WasherSavedState()
@@ -469,25 +472,33 @@ final class WasherOrderState: ObservableObject {
         stepText = "刷新订单…"
         defer { busy = false; stepText = "" }
         do {
-            let result = try await UJingAPI.washerHistory(token: account.token)
-            guard let records = WasherProgress.list(result) else {
-                throw UJingAPIErrorForWasher.message("订单查询失败（code \(result.code)）：\(result.message)")
+            let result = try? await UJingAPI.washerHistory(token: account.token)
+            let records = result.flatMap { WasherProgress.list($0) }
+            if let records { history = records }
+            var live: [UJingModels.WasherOrder]?
+            if !orderID.isEmpty, let response = try? await UJingAPI.washerDetail(token: account.token, orderID: orderID),
+               let detail = WasherProgress.list(response, single: true)?.first,
+               String(detail.id) == orderID, !detail.status.isEmpty {
+                live = [detail]
+            } else {
+                let response = try? await UJingAPI.washerRunning(token: account.token)
+                live = response.flatMap { WasherProgress.list($0, single: true) }
             }
-            history = records
-            let response = try? await UJingAPI.washerRunning(token: account.token)
-            let live = response.flatMap { WasherProgress.list($0, single: true) }
             if orderID.isEmpty {
-                guard let running = live, running.count == 1, let first = running.first,
-                      !first.closed, first.remainTime > 0 else { return }
+                if records == nil {
+                    failed = true
+                    message = result.map { "历史订单查询失败（code \($0.code)）：\($0.message)" } ?? "历史订单请求失败"
+                }
+                let candidates = (live ?? records ?? []).filter { !$0.closed && ($0.inProgress || $0.remainTime > 0) }
+                guard candidates.count == 1, let first = candidates.first else { return }
                 orderID = String(first.id)
                 saved.draft = WasherDraft(orderID: orderID, qr: "", device: nil, program: nil, addons: [:])
                 save()
             }
-            let previous = currentOrder
             switch WasherProgress.resolve(id: orderID, history: records, running: live) {
             case .closed(let order):
                 updateName(order)
-                await releaseMachine(order.cancelled ? "已取消" : "已完成")
+                await releaseMachine(order.finished && !order.cancelled ? "已完成" : order.statusText)
                 return
             case .missing:
                 await releaseMachine("暂无进行中的订单")
@@ -499,14 +510,19 @@ final class WasherOrderState: ObservableObject {
                 verifying = false
                 currentOrder = order
                 updateName(order)
-                let end = WasherProgress.deadline(order, now: Date(), previous: endsAt,
-                                                  lastSeconds: previous?.remainTime)
+                let end = WasherProgress.deadline(order, now: Date(), previous: saved.draft?.deadline,
+                                                  lastSeconds: saved.draft?.lastSeconds)
+                if saved.draft?.deadline != end || saved.draft?.lastSeconds != order.remainTime {
+                    saved.draft?.deadline = end
+                    saved.draft?.lastSeconds = order.remainTime
+                    save()
+                }
                 if let end {
                     if endsAt != end || reminderText.isEmpty {
                         endsAt = end
                         reminderText = await WasherReminder.schedule(end: end, token: account.token)
                     }
-                } else if endsAt != nil {
+                } else {
                     endsAt = nil
                     reminderText = ""
                     WasherReminder.cancel()
@@ -692,7 +708,7 @@ final class WasherOrderState: ObservableObject {
             }
             await loadHistory()
             currentOrder = history.first { String($0.id) == id }
-            if let order = currentOrder, order.closed || order.remainTime > 0 {
+            if let order = currentOrder, order.closed || order.remainTime > 0 || order.inProgress || order.status == "20" || order.status == "29" {
                 busy = false
                 await refreshCurrentOrder()
                 return

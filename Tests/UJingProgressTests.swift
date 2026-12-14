@@ -58,6 +58,21 @@ final class UJingProgressTests: XCTestCase {
         XCTAssertNil(WasherProgress.reminderDelay(until: end, now: now.addingTimeInterval(311)))
     }
 
+    func testEstimateNeedsActualStartAndDuration() throws {
+        var order = try XCTUnwrap(WasherProgress.list(response([
+            "orderId": "1", "status": 21, "workTime": 30, "remainTime": 0
+        ]), single: true)?.first)
+        let start = Date(timeIntervalSince1970: 10000)
+        let now = start.addingTimeInterval(60)
+        XCTAssertNil(WasherProgress.deadline(order, now: now, previous: nil, lastSeconds: nil))
+        order.washStartTime = ISO8601DateFormatter().string(from: start)
+        XCTAssertEqual(WasherProgress.deadline(order, now: now, previous: nil, lastSeconds: nil),
+                       start.addingTimeInterval(1800))
+        order.status = "52"
+        XCTAssertTrue(order.closed)
+        XCTAssertNil(WasherProgress.deadline(order, now: now, previous: nil, lastSeconds: nil))
+    }
+
     func testMachineAvailability() {
         XCTAssertEqual(WasherOrder.Device(reason: "使用中").availability, "该洗衣机现已被占用")
         XCTAssertEqual(WasherOrder.Device(reason: "检修").availability, "检修")

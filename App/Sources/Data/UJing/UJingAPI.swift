@@ -397,6 +397,15 @@ enum UJingAPI {
         )
     }
 
+    /// 本单详情包含实际开洗时间及服务端剩余秒数。
+    static func washerDetail(token: String, orderID: String) async throws -> UJingResult {
+        guard let id = Int64(orderID), id > 0 else {
+            return UJingResult(code: -1, message: "订单号无效", data: nil)
+        }
+        return try await call(method: "GET", path: "orders/\(id)/detail?additional=price",
+                              appCode: codeWasher, token: token, h5: false)
+    }
+
     /// 进行中订单
     static func washerRunning(token: String) async throws -> UJingResult {
         try await call(
