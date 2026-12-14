@@ -1,14 +1,5 @@
 import SwiftUI
 
-/// 取水（饮水机）——**会花钱的操作**，所以每一步都要说清楚。
-///
-/// 流程（与上游一致）：
-///   扫码/输入设备码 → 校验设备（切服务主体）→ 下单 → 轮询状态
-///
-/// 界面上刻意做到三件事：
-///   · 下单前确认（写明「按机器计费」），避免误触
-///   · 明确区分「没下成」与「下成了但设备没出水」
-///   · 显示订单号，出问题时报给客服能对上
 struct WaterTakeView: View {
     @Environment(AppModel.self) private var model
 
@@ -17,99 +8,65 @@ struct WaterTakeView: View {
     var body: some View {
         Form {
             Section {
-                Button {
-                    state.showScanner = true
-                } label: {
-                    Label(state.deviceCode.isEmpty ? "扫码取水" : "重新扫码", systemImage: "qrcode.viewfinder")
-                        .fontWeight(.semibold)
+                LabeledContent("余额") {
+                    Text(state.account?.balanceText ?? "—")
+                        .font(.title.bold().monospacedDigit()).foregroundStyle(.primary)
                 }
-                if !state.deviceCode.isEmpty {
-                    LabeledContent("设备", value: state.deviceLabel)
-                }
-                LabeledContent("余额", value: state.account?.balanceText ?? "—")
-            } header: {
-                Text("设备")
-            } footer: {
-                Text("扫饮水机上的二维码即可，不需要手输。")
-            }
-
-            Section {
-                Button {
-                    state.confirmTake = true
-                } label: {
-                    HStack {
-                        Spacer()
-                        if state.busy { ProgressView().controlSize(.small) }
-                        Text(state.busy ? state.stepText : "取水")
-                            .fontWeight(.semibold)
-                        Spacer()
-                    }
-                }
-                .disabled(state.busy || state.deviceCode.trimmingCharacters(in: .whitespaces).isEmpty)
-
-                if !state.orderID.isEmpty {
-                    LabeledContent("订单号", value: state.orderID)
-                        .font(.caption)
-                }
+                Button { state.showScanner = true } label: {
+                    Label("扫码取水", systemImage: "qrcode.viewfinder").fontWeight(.semibold)
+                }.disabled(state.busy)
+                if state.busy { ProgressView(state.stepText) }
                 if !state.statusText.isEmpty {
-                    Text(state.statusText)
-                        .font(.footnote)
-                        .foregroundStyle(state.failed ? .red : .secondary)
+                    Text(state.statusText).font(.footnote)
+                        .foregroundStyle(state.failed ? Color.red : Color.secondary)
                 }
-            } header: {
-                Text("取水")
-            } footer: {
-                Text("取水按机器计费，从 U净 余额里扣。下单成功后机器会直接出水。")
-            }
-
-            Section {
-                LabeledContent("当前取水码", value: state.fixCode.displayCode)
-                TextField("设置新的取水码", text: $state.newCode)
-                    .autocorrectionDisabled()
-                Button("保存取水码") {
-                    Task { await state.saveFixCode(subjectID: state.account?.serviceSubjectID ?? 0) }
+                if !state.orderID.isEmpty {
+                    LabeledContent("订单号", value: state.orderID).font(.caption)
                 }
-                .disabled(state.busy || state.newCode.trimmingCharacters(in: .whitespaces).isEmpty)
-            } header: {
-                Text("取水码")
-            } footer: {
-                Text("取水码是取水时机器上要输的短码。查不到通常表示这台账号还没设置过。")
             }
-
-            if !state.orders.isEmpty {
-                Section("最近的饮水订单") {
-                    ForEach(state.orders) { order in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(order.storeName).font(.subheadline)
-                                Text("\(order.createAtText) · \(order.payModeName)")
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
+            if !state.devices.isEmpty {
+                Section("常用饮水机") {
+                    ForEach(state.devices) { item in
+                        Button { state.select(item) } label: {
+                            HStack {
+                                Label(item.name, systemImage: "drop.fill")
+                                Spacer()
+                                if item.id == state.deviceCode { Image(systemName: "checkmark") }
                             }
-                            Spacer()
-                            Text(order.priceText)
-                                .font(.caption.monospacedDigit())
-                                .foregroundStyle(.secondary)
                         }
-                        .padding(.vertical, 2)
+                        .swipeActions { Button("删除", role: .destructive) { state.remove(item) } }
                     }
+                }.disabled(state.busy)
+            }
+            if !state.deviceCode.isEmpty {
+                Section {
+                    Button("取水") { state.confirmTake = true }
+                        .frame(maxWidth: .infinity).fontWeight(.semibold).disabled(state.busy)
                 }
             }
-
             Section {
-                Button("刷新状态") { Task { await state.reload() } }
-                    .disabled(state.busy)
+                DisclosureGroup("取水码") {
+                    LabeledContent("当前取水码", value: state.fixCode.displayCode)
+                    TextField("新的取水码", text: $state.newCode).autocorrectionDisabled()
+                    Button("保存取水码") {
+                        Task { await state.saveFixCode(subjectID: state.account?.serviceSubjectID ?? 0) }
+                    }.disabled(state.busy || state.newCode.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+                NavigationLink("最近的饮水订单") {
+                    WaterHistoryView(state: state)
+                }
             }
         }
+        .refreshable { await state.reload() }
         .navigationTitle("取水")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $state.showScanner) {
             ScannerView { code in
                 state.showScanner = false
-                state.handleScan(code)
+                Task { await state.handleScan(code) }
             }
         }
-        .task { await state.bind(model: model) ; await state.reload() }
+        .task { state.bind(model: model); await state.reload() }
         .confirmationDialog(
             "确定下单取水？",
             isPresented: $state.confirmTake,
@@ -120,15 +77,42 @@ struct WaterTakeView: View {
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("会从 U净 余额扣费（当前余额 \(state.account?.balanceText ?? "未知")）。")
+            Text("\(state.deviceLabel) · 将从 U净 余额扣费，请确认已放好水杯。")
         }
     }
 }
 
-/// 取水页的状态与动作。
-///
-/// 单独一个 ObservableObject：这页要跨多个 await 更新界面，
-/// 塞进 View 的 @State 里会让逻辑和渲染混在一起。
+private struct WaterHistoryView: View {
+    @ObservedObject var state: WaterTakeState
+    var body: some View {
+        List {
+            if !state.historyError.isEmpty { Text(state.historyError).foregroundStyle(.red) }
+            else if state.orders.isEmpty { Text("暂无饮水订单").foregroundStyle(.secondary) }
+            ForEach(state.orders) { order in
+                LabeledContent {
+                    Text(order.priceText).monospacedDigit()
+                } label: {
+                    Text(order.storeName)
+                    Text("\(order.createAtText) · \(order.payModeName)")
+                }
+            }
+        }.navigationTitle("饮水订单").refreshable { await state.refreshOrders() }
+    }
+}
+
+struct SavedDispenser: Codable, Identifiable {
+    var id: String
+    var name: String
+    var pendingOrder: String?
+
+    mutating func resolve(_ orders: [UJingModels.WaterOrder]) {
+        guard let order = orders.first(where: { String($0.id) == pendingOrder || $0.deviceCode == id }),
+              !order.storeName.isEmpty else { return }
+        name = order.storeName
+        pendingOrder = nil
+    }
+}
+
 @MainActor
 final class WaterTakeState: ObservableObject {
     @Published var deviceCode: String = ""
@@ -153,38 +137,126 @@ final class WaterTakeState: ObservableObject {
     private var cachedAt = Date.distantPast
     private let runner = WaterOrderRunner()
 
-    private var deviceFile: URL {
-        AppPaths.container.appendingPathComponent("ujing_water_device.json")
+    @Published var devices: [SavedDispenser] = []
+    @Published var historyError = ""
+    private var deviceFile: URL? {
+        guard let account, account.loggedIn else { return nil }
+        let file = WasherSavedStore().file(account: account)
+        return file.deletingLastPathComponent().appendingPathComponent("water-" + file.lastPathComponent)
+    }
+    private func persist() {
+        if let file = deviceFile, !JsonFileStore.write(devices, to: file) {
+            failed = true
+            statusText = "常用饮水机保存失败"
+        }
+    }
+    func select(_ item: SavedDispenser) {
+        guard !busy else { return }
+        cachedSession = nil
+        deviceCode = item.id
+        deviceLabel = item.name
+        orderID = ""
+        statusText = ""
+        failed = false
+    }
+    func remove(_ item: SavedDispenser) {
+        devices.removeAll { $0.id == item.id }
+        if deviceCode == item.id { deviceCode = ""; cachedSession = nil }
+        persist()
     }
 
-    /// 扫码结果：解析设备码 → 直接准备下单（页面不再显示二维码内容）
-    func handleScan(_ raw: String) {
-        switch WaterQRCode.parse(raw) {
-        case .success(let parsed):
-            deviceCode = parsed.deviceCode
-            deviceLabel = "已识别（\(parsed.deviceCode)）"
-            saveDeviceCode(parsed.deviceCode)
+    func handleScan(_ raw: String) async {
+        guard !busy, let account, account.loggedIn else { return }
+        deviceCode = ""
+        orderID = ""
+        cachedSession = nil
+        statusText = ""
+        busy = true
+        stepText = "识别饮水机…"
+        defer { busy = false; stepText = "" }
+        do {
+            let code = try WaterQRCode.parse(raw).get().deviceCode
+            let result = try await UJingAPI.waterChangeSubject(token: account.token, deviceCode: code)
+            guard var session = UJingModels.waterSession(result),
+                  session.deviceCode.isEmpty || session.deviceCode == code else {
+                failed = true
+                statusText = "识别失败（\(result.code)）\(result.message)"
+                return
+            }
+            session.deviceCode = code
+            if session.subjectID == "0" { session.subjectID = String(account.serviceSubjectID) }
+            cachedSession = session
+            cachedAt = Date()
+            var number = 1
+            while devices.contains(where: { $0.name == "饮水机 \(number)" }) { number += 1 }
+            var item = devices.first { $0.id == code } ?? SavedDispenser(id: code, name: "饮水机 \(number)")
+            if let name = result.object?["storeName"] as? String, !name.isEmpty { item.name = name }
+            item.resolve(orders)
+            // 历史列表只给门店名时，通过订单详情反查设备，绝不按列表位置猜名称。
+            if item.name == "饮水机 \(number)" {
+                if orders.isEmpty { await refreshOrders() }
+                for order in orders.prefix(5) where !order.storeName.isEmpty {
+                    guard let detail = try? await UJingAPI.waterOrderDetail(
+                        token: account.token, orderID: String(order.id)
+                    ), detail.ok, let data = detail.object else { break }
+                    guard let identifier = data["deviceId"] ?? data["cd"] else { break }
+                    if String(describing: identifier) == code {
+                        item.name = order.storeName
+                        break
+                    }
+                }
+            }
+            devices.removeAll { $0.id == code }
+            devices.insert(item, at: 0)
+            deviceCode = code
+            deviceLabel = item.name
             failed = false
-            statusText = ""
-            // 返回取水页并显示识别结果，用户点击取水后再确认付费。
-            cachedSession = nil
-            confirmTake = false
-        case .failure(let error):
+            persist()
+        } catch {
             failed = true
-            statusText = error.errorDescription ?? "无法识别的二维码"
+            statusText = error.localizedDescription
         }
     }
 
     func bind(model: AppModel) {
         self.model = model
         account = store.account()
-        if deviceCode.isEmpty, let saved = readDeviceCode() {
-            deviceCode = saved
+        if let file = deviceFile {
+            devices = JsonFileStore.read([SavedDispenser].self, from: file) ?? []
+        }
+    }
+
+    func refreshOrders() async {
+        guard let account, account.loggedIn else { return }
+        do {
+            let result = try await UJingAPI.waterOrderList(token: account.token)
+            let parsed = UJingModels.waterOrders(result)
+            guard result.ok, parsed.count == result.array?.count else {
+                historyError = "饮水订单读取失败（\(result.code)）\(result.message)"
+                return
+            }
+            historyError = ""
+            orders = parsed
+            for i in devices.indices { devices[i].resolve(parsed) }
+            if let item = devices.first(where: { $0.id == deviceCode }) { deviceLabel = item.name }
+            persist()
+        } catch { historyError = error.localizedDescription }
+    }
+
+    private func refreshBalance() async {
+        guard let account, account.loggedIn,
+              let response = try? await UJingAPI.balance(token: account.token),
+              let balance = UJingModels.balance(response), store.account().token == account.token else { return }
+        self.account?.balanceFen = balance.totalFen
+        store.updateAccount { value in
+            guard value.token == account.token else { return }
+            value.balanceFen = balance.totalFen
+            value.balanceAt = Int64(Date().timeIntervalSince1970 * 1000)
         }
     }
 
     func reload() async {
-        guard let account, account.loggedIn else { return }
+        guard !busy, let account, account.loggedIn else { return }
         do {
             let result = try await UJingAPI.waterFixCode(
                 token: account.token, subjectID: account.serviceSubjectID
@@ -195,7 +267,7 @@ final class WaterTakeState: ObservableObject {
             let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             if text.contains("404") {
                 fixCode = UJingModels.WaterFixCode()
-                statusText = "还没设置过取水码"
+                statusText = ""
                 failed = false
             } else {
                 statusText = text
@@ -203,10 +275,8 @@ final class WaterTakeState: ObservableObject {
             }
         }
 
-        // 订单列表单独拉，失败不影响主流程
-        if let result = try? await UJingAPI.waterOrderList(token: account.token, limit: 5) {
-            orders = UJingModels.waterOrders(result)
-        }
+        await refreshOrders()
+        await refreshBalance()
     }
 
     func takeWater(model: AppModel) async {
@@ -216,7 +286,7 @@ final class WaterTakeState: ObservableObject {
             return
         }
         let code = deviceCode.trimmingCharacters(in: .whitespaces)
-        guard !code.isEmpty else { return }
+        guard !busy, !code.isEmpty else { return }
 
         busy = true
         failed = false
@@ -235,13 +305,11 @@ final class WaterTakeState: ObservableObject {
                 subjectID: account.serviceSubjectID, cached: reuse
             )
             cachedSession = start.session
-            cachedAt = Date()
+            if !start.reused { cachedAt = Date() }
             orderID = start.orderID
-            saveDeviceCode(code)
-
-            if start.session.balanceFen >= 0 {
-                store.updateAccount { $0.balanceFen = start.session.balanceFen }
-                self.account?.balanceFen = start.session.balanceFen
+            if let index = devices.firstIndex(where: { $0.id == code }) {
+                devices[index].pendingOrder = start.orderID
+                persist()
             }
             stepText = ""
             statusText = start.session.forceSmartCard
@@ -266,6 +334,11 @@ final class WaterTakeState: ObservableObject {
             // 下单失败就丢掉会话缓存，下次老老实实重新校验
             cachedSession = nil
         }
+        if !orderID.isEmpty {
+            stepText = "更新余额…"
+            await refreshOrders()
+            await refreshBalance()
+        }
         busy = false
     }
 
@@ -281,8 +354,9 @@ final class WaterTakeState: ObservableObject {
             )
             if result.ok {
                 newCode = ""
-                statusText = "取水码已保存：\(keyword)"
+                statusText = "取水码已保存"
                 failed = false
+                busy = false
                 await reload()
             } else {
                 statusText = result.message.isEmpty ? "保存失败（\(result.code)）" : result.message
@@ -302,17 +376,5 @@ final class WaterTakeState: ObservableObject {
         case .running: return "取水中…"
         case .unknown: return state.message.isEmpty ? "已受理，等待状态" : state.message
         }
-    }
-
-    // MARK: - 设备码持久化
-
-    private struct DeviceRecord: Codable { var code: String }
-
-    private func readDeviceCode() -> String? {
-        JsonFileStore.read(DeviceRecord.self, from: deviceFile)?.code
-    }
-
-    private func saveDeviceCode(_ code: String) {
-        JsonFileStore.write(DeviceRecord(code: code), to: deviceFile)
     }
 }

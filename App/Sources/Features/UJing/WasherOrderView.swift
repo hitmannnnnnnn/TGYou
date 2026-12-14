@@ -16,24 +16,19 @@ struct WasherOrderView: View {
 
     var body: some View {
         Form {
-            Section {
-                Button {
-                    state.showScanner = true
-                } label: {
-                    HStack {
-                        if state.busy { ProgressView().controlSize(.small) }
-                        Label(state.busy ? state.stepText : "扫码洗衣服", systemImage: "qrcode.viewfinder")
-                            .fontWeight(.semibold)
-                    }
+            if !state.lastResult.isEmpty {
+                Section { Label(state.lastResult, systemImage: "clock.arrow.circlepath") }
+            }
+            if state.orderID.isEmpty {
+                Section {
+                    Button { state.showScanner = true } label: {
+                        Label("扫码洗衣服", systemImage: "qrcode.viewfinder").fontWeight(.semibold)
+                    }.disabled(state.busy)
+                    if state.busy { ProgressView(state.stepText) }
                 }
-                .disabled(state.busy || !state.orderID.isEmpty)
-            } header: {
-                Text("设备")
-            } footer: {
-                Text("扫洗衣机机身上的二维码，识别成功后会直接列出套餐。")
             }
 
-            if !state.favorites.isEmpty {
+            if state.orderID.isEmpty && !state.favorites.isEmpty {
                 Section("常用洗衣机") {
                     ForEach(state.favorites) { washer in
                         Button(washer.displayName) {
@@ -56,8 +51,14 @@ struct WasherOrderView: View {
                     if let order = state.currentOrder {
                         Text(order.deviceText)
                         LabeledContent("状态", value: order.statusText)
-                        if order.remainTime > 0 {
-                            LabeledContent("剩余时间", value: "\(order.remainTime / 60) 分钟")
+                        if let end = state.endsAt {
+                            LabeledContent("剩余时间") {
+                                Text(timerInterval: Date.distantPast...end, countsDown: true)
+                                    .monospacedDigit().multilineTextAlignment(.trailing)
+                            }
+                            if !state.reminderText.isEmpty {
+                                Label(state.reminderText, systemImage: "bell").font(.footnote)
+                            }
                         }
                     } else {
                         Text("订单状态待刷新").foregroundStyle(.secondary)
@@ -68,20 +69,20 @@ struct WasherOrderView: View {
                     LabeledContent("支付", value: state.paymentConfirmed ? "已确认" : "待确认")
                     Button("刷新订单状态") { Task { await state.refreshCurrentOrder() } }
                         .disabled(state.busy)
-                    if !state.paymentConfirmed && !state.orderClosed {
+                    if state.canPay {
                         Button("重新获取支付宝支付") {
                             Task { await state.retryPayment() }
                         }.disabled(state.busy)
-                    }
-                    if state.currentOrder.map({ ["50", "51", "53"].contains($0.status) }) == true {
-                        Button("完成并选择洗衣机") { state.finishOrder() }
                     }
                 }
             }
 
             if let device = state.device, state.orderID.isEmpty {
                 Section {
-                    LabeledContent("状态", value: device.orderEnabled ? "可下单" : (device.reason.isEmpty ? "不可用" : device.reason))
+                    LabeledContent("状态", value: device.availability)
+                    if !device.orderEnabled {
+                        Button("刷新洗衣机状态") { Task { await state.scan() } }.disabled(state.busy)
+                    }
                 } header: {
                     Text("识别结果")
                 }
@@ -173,7 +174,7 @@ struct WasherOrderView: View {
                 }
 
             }
-            if !state.paymentConfirmed && !state.orderClosed && (!state.orderID.isEmpty || !state.programs.isEmpty) {
+            if state.canPay && (!state.orderID.isEmpty || !state.programs.isEmpty) {
                 Section {
                     if state.orderID.isEmpty {
                     Button {
@@ -256,7 +257,7 @@ struct WasherOrderView: View {
         .navigationTitle("洗衣下单")
         .navigationBarTitleDisplayMode(.inline)
         .task {
-            state.bind()
+            if !state.busy { state.bind() }
             await state.refreshCurrentOrder()
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in
@@ -265,7 +266,7 @@ struct WasherOrderView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active && state.waitingForPaymentReturn {
+            if phase == .active && !state.orderID.isEmpty {
                 state.waitingForPaymentReturn = false
                 Task { await state.refreshCurrentOrder() }
             }
@@ -341,7 +342,11 @@ final class WasherOrderState: ObservableObject {
     @Published var favorites: [SavedWasher] = []
     @Published var currentOrder: UJingModels.WasherOrder?
     @Published var paymentConfirmed = false
-    var orderClosed: Bool { currentOrder.map { ["50", "51", "53"].contains($0.status) } ?? false }
+    @Published var endsAt: Date?
+    @Published var reminderText = ""
+    @Published var lastResult = ""
+    @Published var verifying = false
+    var canPay: Bool { !paymentConfirmed && !verifying && endsAt == nil && currentOrder?.closed != true }
     var waitingForPaymentReturn = false
     private let savedStore = WasherSavedStore()
     private var saved = WasherSavedState()
@@ -414,6 +419,13 @@ final class WasherOrderState: ObservableObject {
             message = "请先查看或完成当前订单。"
             return false
         }
+        if order.closed {
+            lastResult = order.deviceText + " · " + order.statusText
+            if !orderID.isEmpty { finishOrder() }
+            return true
+        }
+        if orderID == String(order.id) { return true }
+        lastResult = ""
         orderID = String(order.id)
         currentOrder = order
         device = nil
@@ -429,6 +441,16 @@ final class WasherOrderState: ObservableObject {
         return true
     }
     func finishOrder() {
+        WasherReminder.cancel()
+        endsAt = nil
+        reminderText = ""
+        verifying = false
+        waitingForPaymentReturn = false
+        device = nil
+        qrText = ""
+        addonSelection = [:]
+        message = ""
+        payRaw = ""
         orderID = ""
         currentOrder = nil
         paymentConfirmed = false
@@ -441,46 +463,94 @@ final class WasherOrderState: ObservableObject {
         save()
     }
     func refreshCurrentOrder(invalidatePaymentLinks: Bool = true) async {
-        guard let account, !busy else { return }
+        guard let account, account.loggedIn, !busy else { return }
         busy = true
         failed = false
-        if invalidatePaymentLinks { alipayURL = nil; alipayTargets = [] }
-        defer { busy = false }
+        stepText = "刷新订单…"
+        defer { busy = false; stepText = "" }
         do {
             let result = try await UJingAPI.washerHistory(token: account.token)
-            guard result.ok, result.array != nil else {
+            guard let records = WasherProgress.list(result) else {
                 throw UJingAPIErrorForWasher.message("订单查询失败（code \(result.code)）：\(result.message)")
             }
-            history = UJingModels.washerOrders(result)
-            currentOrder = history.first { String($0.id) == orderID }
-            if let order = currentOrder, let device = saved.draft?.device, !order.deviceText.isEmpty {
-                if let index = favorites.firstIndex(where: { $0.id == device.deviceID }) {
-                    favorites[index].name = order.deviceText
-                    save()
+            history = records
+            let response = try? await UJingAPI.washerRunning(token: account.token)
+            let live = response.flatMap { WasherProgress.list($0, single: true) }
+            if orderID.isEmpty {
+                guard let running = live, running.count == 1, let first = running.first,
+                      !first.closed, first.remainTime > 0 else { return }
+                orderID = String(first.id)
+                saved.draft = WasherDraft(orderID: orderID, qr: "", device: nil, program: nil, addons: [:])
+                save()
+            }
+            let previous = currentOrder
+            switch WasherProgress.resolve(id: orderID, history: records, running: live) {
+            case .closed(let order):
+                updateName(order)
+                await releaseMachine(order.cancelled ? "已取消" : "已完成")
+                return
+            case .missing:
+                await releaseMachine("暂无进行中的订单")
+                return
+            case .uncertain:
+                verifying = true
+                throw UJingAPIErrorForWasher.message("暂时无法核实当前订单，请刷新重试")
+            case .active(let order):
+                verifying = false
+                currentOrder = order
+                updateName(order)
+                let end = WasherProgress.deadline(order, now: Date(), previous: endsAt,
+                                                  lastSeconds: previous?.remainTime)
+                if let end {
+                    if endsAt != end || reminderText.isEmpty {
+                        endsAt = end
+                        reminderText = await WasherReminder.schedule(end: end, token: account.token)
+                    }
+                } else if endsAt != nil {
+                    endsAt = nil
+                    reminderText = ""
+                    WasherReminder.cancel()
                 }
             }
-            if !orderID.isEmpty {
-                let status = try await UJingAPI.lastPayStatus(token: account.token, orderID: orderID)
-                guard status.ok, status.object?["status"] != nil else {
-                    throw UJingAPIErrorForWasher.message("支付状态查询失败（code \(status.code)）：\(status.message)")
-                }
-                paymentConfirmed = WasherOrder.paidFromStatus(status)
-                if paymentConfirmed || orderClosed || invalidatePaymentLinks {
-                    alipayURL = nil
-                    alipayTargets = []
-                }
-                message = paymentConfirmed ? "支付已确认" : "未确认支付，可重新获取支付宝支付信息。"
-                failed = false
+            if invalidatePaymentLinks || endsAt != nil { alipayURL = nil; alipayTargets = [] }
+            if paymentConfirmed && !invalidatePaymentLinks { message = ""; return }
+            let status = try await UJingAPI.lastPayStatus(token: account.token, orderID: orderID)
+            guard status.ok, status.object?["status"] != nil else {
+                throw UJingAPIErrorForWasher.message("支付状态查询失败（code \(status.code)）：\(status.message)")
             }
+            paymentConfirmed = WasherOrder.paidFromStatus(status)
+            if paymentConfirmed { alipayURL = nil; alipayTargets = []; message = "" }
+            else if invalidatePaymentLinks { message = "尚未确认支付" }
         } catch {
+            if !orderID.isEmpty { verifying = true }
             message = error.localizedDescription
             failed = true
         }
     }
+
+    private func updateName(_ order: UJingModels.WasherOrder) {
+        guard let device = saved.draft?.device, !order.deviceText.isEmpty,
+              let index = favorites.firstIndex(where: { $0.id == device.deviceID }),
+              favorites[index].name != order.deviceText else { return }
+        favorites[index].name = order.deviceText
+        save()
+    }
+
+    private func releaseMachine(_ result: String) async {
+        let qr = saved.draft?.qr ?? ""
+        finishOrder()
+        if !qr.isEmpty {
+            qrText = qr
+            busy = false
+            await scan()
+        }
+        lastResult = result
+    }
+
     func retryPayment(preferred: String? = nil) async {
         guard !busy, !orderID.isEmpty, !paymentConfirmed else { return }
         await refreshCurrentOrder()
-        guard !paymentConfirmed, !orderClosed, !failed else { return }
+        guard !orderID.isEmpty, canPay, !failed else { return }
         await loadChannels()
         if let channel = channels.first(where: { $0.channel == preferred }) ?? channels.first {
             await prepareAlipay(channel: channel)
@@ -510,6 +580,7 @@ final class WasherOrderState: ObservableObject {
         programs = []
         selected = nil
         device = nil
+        lastResult = ""
         stepText = "识别设备…"
         defer { busy = false; stepText = "" }
 
@@ -534,7 +605,7 @@ final class WasherOrderState: ObservableObject {
                 save()
             }
             guard parsed.orderEnabled else {
-                message = parsed.reason.isEmpty ? "该设备暂不可用" : parsed.reason
+                message = ""
                 failed = true
                 return
             }
@@ -570,6 +641,7 @@ final class WasherOrderState: ObservableObject {
         guard !busy, orderID.isEmpty, let account, let device, let selected else { return }
         busy = true
         failed = false
+        lastResult = ""
         stepText = "下单…"
         defer { busy = false; stepText = "" }
 
@@ -613,8 +685,18 @@ final class WasherOrderState: ObservableObject {
                 programs = []
             }
             save()
+            if !result.ok {
+                busy = false
+                await refreshCurrentOrder()
+                return
+            }
             await loadHistory()
             currentOrder = history.first { String($0.id) == id }
+            if let order = currentOrder, order.closed || order.remainTime > 0 {
+                busy = false
+                await refreshCurrentOrder()
+                return
+            }
             message = "已下单（\(id)），正在获取支付信息…"
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
@@ -672,8 +754,10 @@ final class WasherOrderState: ObservableObject {
                 // skipPay/jumpToQuery 只是查询提示，不能据此宣称支付成功。
                 let status = try await UJingAPI.lastPayStatus(token: account.token, orderID: orderID)
                 if WasherOrder.paidFromStatus(status) {
-                    message = "支付成功"
+                    message = ""
                     paymentConfirmed = true
+                    busy = false
+                    await refreshCurrentOrder()
                     failed = false
                 } else {
                     message = "尚未确认支付（code \(status.code)）：\(status.message)"
@@ -715,7 +799,10 @@ private struct WasherHistoryView: View {
     var body: some View {
         List(state.history) { order in
             Button {
-                if state.openHistoryOrder(order) { dismiss() }
+                if state.openHistoryOrder(order) {
+                    dismiss()
+                    if !order.closed { Task { await state.refreshCurrentOrder() } }
+                }
             } label: {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(order.deviceText).foregroundStyle(.primary)

@@ -88,6 +88,7 @@ final class UJingStore {
 
     /// 退出登录：清 token 与余额，**保留手机号**方便下次登录
     func logout() {
+        WasherReminder.cancel()
         updateAccount { account in
             account.token = ""
             account.balanceFen = -1

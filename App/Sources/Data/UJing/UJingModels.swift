@@ -92,6 +92,7 @@ enum UJingModels {
         var paidAt: String
         var payFlag: Int
 
+        var deviceCode: String = ""
         var priceText: String { String(format: "%.2f 元", payPrice) }
 
         /// 下单时间（本地时区，`2026-12-02 17:55`）
@@ -220,7 +221,8 @@ enum UJingModels {
                     no: (item["no"] as? String) ?? "",
                     createAt: (item["createAt"] as? String) ?? "",
                     paidAt: (item["paidAt"] as? String) ?? "",
-                    payFlag: int(item["payFlag"])
+                    payFlag: int(item["payFlag"]),
+                    deviceCode: string(item["deviceId"])
                 )
             )
         }
@@ -375,7 +377,17 @@ enum UJingModels {
         var finished: Bool { status == "50" }
         /// 下单时间（本地时区，`2026-12-02 17:55`）
         var createAtText: String { UJingModels.displayTime(createAt) }
-        var statusText: String { statusRemark.isEmpty ? status : statusRemark }
+        var cancelled: Bool {
+            ["51", "53"].contains(status) || statusRemark.contains("超时未启动")
+                || statusRemark.contains("已取消") || statusRemark == "订单取消"
+        }
+        var closed: Bool { finished || cancelled }
+        var statusText: String {
+            if cancelled { return "已取消" }
+            if !statusRemark.isEmpty { return statusRemark }
+            if remainTime > 0 { return "洗衣中" }
+            return status.isEmpty ? "待刷新" : status
+        }
 
         /// 「示例苑1号楼-3楼 · 2 号机」
         var deviceText: String {
@@ -392,15 +404,15 @@ enum UJingModels {
         var orders: [WasherOrder] = []
         orders.reserveCapacity(list.count)
         for case let item as [String: Any] in list {
-            guard let id = (item["orderId"] as? NSNumber)?.int64Value else { continue }
+            guard let id = Int64(string(item["orderId"])), id > 0 else { continue }
             orders.append(
                 WasherOrder(
                     id: id,
                     deviceTypeName: (item["deviceTypeName"] as? String) ?? "",
-                    deviceNo: (item["deviceNo"] as? String) ?? "",
+                    deviceNo: string(item["deviceNo"]),
                     storeName: (item["storeName"] as? String) ?? "",
                     createAt: (item["createAt"] as? String) ?? "",
-                    status: (item["status"] as? String) ?? "",
+                    status: string(item["status"]),
                     statusRemark: (item["statusRemark"] as? String) ?? "",
                     payFlag: int(item["payFlag"]),
                     remainTime: int(item["remainTime"])
