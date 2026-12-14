@@ -103,7 +103,8 @@ begin
   File.write('project.yml',spec)
   File.write('build/targets.json',JSON.generate(targets))
   File.binwrite('build/distribution.der',cert.to_der)
-  ssl='/opt/homebrew/opt/openssl@3/bin/openssl'
+  ssl = %w[/opt/homebrew /usr/local].map { |root| "#{root}/opt/openssl@3/bin/openssl" }.find { |path| File.executable?(path) }
+  abort '找不到 Homebrew OpenSSL 3' unless ssl
   IO.popen([ssl,'pkcs12','-export','-legacy','-keypbe','PBE-SHA1-3DES','-certpbe','PBE-SHA1-3DES','-macalg','sha1','-passout','env:PASS','-out',ENV.fetch('P12')],'w') do |io|
     io.write(key.to_pem+cert.to_pem)
   end
