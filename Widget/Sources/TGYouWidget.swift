@@ -8,11 +8,9 @@ struct ScheduleEntry: TimelineEntry {
 }
 
 struct ScheduleProvider: TimelineProvider {
-    private func loadEntry() -> ScheduleEntry {
-        let snapshot = WidgetSnapshotStore.loadShared()
-        // 读完再取时间，避免同步写入发生在读取期间被判成未来快照。
-        return ScheduleEntry(date: .now, snapshot: snapshot ?? .empty,
-                             sharedContainerAvailable: snapshot != nil)
+    private func entry(_ snapshot: WidgetSnapshot?, at date: Date) -> ScheduleEntry {
+        ScheduleEntry(date: date, snapshot: snapshot?.remaining(at: date) ?? .empty,
+                      sharedContainerAvailable: snapshot != nil)
     }
 
     func placeholder(in context: Context) -> ScheduleEntry {
@@ -20,18 +18,19 @@ struct ScheduleProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (ScheduleEntry) -> Void) {
-        completion(loadEntry())
+        completion(entry(WidgetSnapshotStore.loadShared(), at: Date()))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<ScheduleEntry>) -> Void) {
-        let entry = loadEntry()
-        // 快照由主 App 在同步成功后刷新；这里半小时兜底重读一次
-        let next = Calendar.current.date(byAdding: .minute, value: 30, to: .now) ?? .now
-        completion(Timeline(entries: [entry], policy: .after(next)))
+        let snapshot = WidgetSnapshotStore.loadShared()
+        let now = Date()
+        let dates = [now] + (snapshot?.changes(after: now) ?? [])
+        let entries = dates.map { entry(snapshot, at: $0) }
+        let reload = Calendar.current.dateInterval(of: .day, for: now)?.end ?? now.addingTimeInterval(3600)
+        completion(Timeline(entries: entries, policy: .after(reload)))
     }
 }
 
-/// 小号突出一门课，中号展示三门；不改变主 App 的快照与刷新协议。
 struct ScheduleWidgetView: View {
     @Environment(\.widgetFamily) private var family
     @Environment(\.colorScheme) private var colorScheme
@@ -64,25 +63,32 @@ struct ScheduleWidgetView: View {
     }
 
     private var header: some View {
-        HStack(alignment: .center, spacing: 6) {
-            VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 4) {
+                if !compact { heading }
+                if !compact { Spacer(minLength: 0) }
                 Text(entry.date, format: .dateTime.month(.twoDigits).day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
-                    .font(.system(size: compact ? 11 : 12, weight: .medium))
+                    .font(.system(size: compact ? 10 : 12, weight: .medium))
                     .foregroundStyle(.secondary)
-                Text("今日日程")
-                    .font(.system(size: compact ? 17 : 18, weight: .bold))
+                    .lineLimit(1).minimumScaleFactor(0.75)
+                if compact { Spacer(minLength: 0) }
+                if current && entry.snapshot.week > 0 {
+                    Text("第\(entry.snapshot.week)周")
+                        .font(.system(size: compact ? 10 : 11, weight: .semibold))
+                        .foregroundStyle(accent)
+                        .padding(.horizontal, 6).padding(.vertical, 3)
+                        .background(accent.opacity(0.13), in: Capsule())
+                        .fixedSize()
+                }
             }
-            Spacer(minLength: 0)
-            if current && entry.snapshot.week > 0 {
-                Text("第 \(entry.snapshot.week) 周")
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(accent)
-                    .padding(.horizontal, 7)
-                    .padding(.vertical, 5)
-                    .background(accent.opacity(0.12), in: Capsule())
-                    .fixedSize()
-            }
+            if compact { heading }
         }
+    }
+
+    private var heading: some View {
+        Text("今日日程")
+            .font(.system(size: compact ? 16 : 17, weight: .bold))
+            .lineLimit(1).minimumScaleFactor(0.75).layoutPriority(1)
     }
 
     private var emptyState: some View {
@@ -93,14 +99,14 @@ struct ScheduleWidgetView: View {
                     .font(.system(size: compact ? 22 : 25, weight: .medium))
                     .foregroundStyle(accent)
                     .padding(.bottom, 2)
-                Text(current ? "今天没有课" : "日程待同步")
-                    .font(.system(size: compact ? 18 : 22, weight: .bold))
+                Text(current ? "目前没有安排了" : "日程待同步")
+                    .font(.system(size: compact ? 16 : 20, weight: .bold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                Text(current ? "留一点时间给自己" : "打开 TGYou 更新日程")
+                if !current { Text("打开 TGYou 更新日程")
                     .font(.system(size: compact ? 10 : 12))
                     .foregroundStyle(.secondary)
-                    .lineLimit(1)
+                    .lineLimit(1) }
                 Spacer(minLength: 0)
             }
             if !compact {
@@ -118,9 +124,12 @@ struct ScheduleWidgetView: View {
 
     private func smallCourse(_ course: WidgetSnapshot.Course) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(course.timeText.isEmpty ? course.periodText : course.timeText)
+            HStack(spacing: 6) {
+                Text(course.timeText.isEmpty ? course.periodText : course.timeText)
                 .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
                 .foregroundStyle(accent)
+                if course.ongoing(at: entry.date) { Text("上课中").font(.caption2.bold()).foregroundStyle(accent) }
+            }
             Text(course.name)
                 .font(.system(size: 15, weight: .semibold))
                 .lineLimit(2)
@@ -141,23 +150,23 @@ struct ScheduleWidgetView: View {
 
     private var courseList: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ForEach(entry.snapshot.courses.prefix(3)) { course in
+            ForEach(entry.snapshot.mediumCourses) { course in
                 HStack(spacing: 9) {
                     VStack(alignment: .leading, spacing: 2) {
                         Text(course.timeText.isEmpty ? "—" : course.timeText)
-                            .font(.system(size: 13, weight: .semibold, design: .rounded).monospacedDigit())
+                            .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
                             .foregroundStyle(accent)
-                        Text(course.periodText)
-                            .font(.system(size: 9))
+                        Text(course.ongoing(at: entry.date) ? "上课中" : course.periodText)
+                            .font(.system(size: 10))
                             .foregroundStyle(.secondary)
                     }
                     .frame(width: 48, alignment: .leading)
                     Capsule()
                         .fill(CoursePalette.color(for: course.name))
-                        .frame(width: 3, height: 25)
+                        .frame(width: 3, height: 32)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(course.name)
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .lineLimit(1)
                         if !course.place.isEmpty {
                             Text(course.place)
@@ -170,17 +179,18 @@ struct ScheduleWidgetView: View {
                 }
                 .frame(maxHeight: .infinity, alignment: .leading)
             }
-            if entry.snapshot.courses.count > 3 {
-                Text("另有 \(entry.snapshot.courses.count - 3) 门课程")
-                    .font(.system(size: 9, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 3)
-            }
         }
     }
 }
 
 @main
+struct TGYouWidgets: WidgetBundle {
+    var body: some Widget {
+        TGYouWidget()
+        CourseLiveWidget()
+    }
+}
+
 struct TGYouWidget: Widget {
     let kind: String = "TGYouWidget"
 

@@ -146,6 +146,7 @@ struct AppSettings: Codable, Equatable {
     var weatherLon: Double = 0.0
     var weatherCity: String = ""
 
+    var courseLiveActivity: Bool = false
     var classReminderEnabled: Bool = true
     var classReminderBefore: Bool = true
     var classReminderOnStart: Bool = true
@@ -278,6 +279,7 @@ extension AppSettings {
         weatherLat = c.value(.weatherLat, d.weatherLat)
         weatherLon = c.value(.weatherLon, d.weatherLon)
         weatherCity = c.value(.weatherCity, d.weatherCity)
+        courseLiveActivity = c.value(.courseLiveActivity, d.courseLiveActivity)
         classReminderEnabled = c.value(.classReminderEnabled, d.classReminderEnabled)
         classReminderBefore = c.value(.classReminderBefore, d.classReminderBefore)
         classReminderOnStart = c.value(.classReminderOnStart, d.classReminderOnStart)

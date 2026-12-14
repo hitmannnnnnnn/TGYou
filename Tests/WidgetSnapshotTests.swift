@@ -244,4 +244,35 @@ final class WidgetSnapshotTests: XCTestCase {
         XCTAssertEqual(snapshot.courses.count, 2)
         XCTAssertEqual(Set(snapshot.courses.map(\.place)), ["体育馆", "操场"])
     }
+
+    // 合成课表：覆盖开始、结束、跨日、临近上课和当日空状态。
+    func testRemainingAndActivityBoundaries() throws {
+        let now = date(2026, 9, 21, 7)
+        let input = CachedSchedule(xnm: 2026, term: 1, courses: [
+            course("第一门", day: 1, start: 1, end: 2),
+            course("第二门", day: 1, start: 3, end: 4),
+            course("第三门", day: 1, start: 7, end: 8),
+            course("次日", day: 2, start: 1, end: 2)
+        ])
+        let snapshot = WidgetSnapshotBuilder.weekAhead(schedule: input, settings: settings(),
+                                                       adjustments: [], now: now, calendar: calendar)
+        XCTAssertEqual(snapshot.mediumCourses.map(\.name), ["第一门", "第二门"])
+        let first = try XCTUnwrap(snapshot.courses.first)
+        let end = try XCTUnwrap(first.end)
+        let start = try XCTUnwrap(first.start)
+        XCTAssertTrue(first.ongoing(at: start))
+        XCTAssertFalse(first.ongoing(at: end))
+        XCTAssertTrue(snapshot.changes(after: now).contains(end))
+        XCTAssertEqual(snapshot.remaining(at: end).mediumCourses.map(\.name), ["第二门", "第三门"])
+        let active = try XCTUnwrap(CourseActivity.ContentState.select(snapshot, now: start))
+        XCTAssertEqual(active.name, "第一门")
+        XCTAssertEqual(active.next, "第二门")
+        XCTAssertEqual(active.reminder, start.addingTimeInterval(-900))
+        let night = date(2026, 9, 21, 23, 41)
+        XCTAssertTrue(snapshot.remaining(at: night).isCurrent(on: night))
+        XCTAssertTrue(snapshot.remaining(at: night).isEmpty)
+        XCTAssertNil(CourseActivity.ContentState.select(snapshot, now: night))
+        XCTAssertEqual(snapshot.remaining(at: date(2026, 9, 22, 0)).courses.map(\.name), ["次日"])
+        XCTAssertTrue(snapshot.remaining(at: date(2026, 9, 23)).isEmpty)
+    }
 }

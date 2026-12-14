@@ -198,6 +198,7 @@ struct ScheduleView: View {
             } label: {
                 Label("添加自定义课程", systemImage: "plus.circle")
             }
+            Toggle("课程实时活动", isOn: settingsBinding(\.courseLiveActivity))
             Toggle("显示周末", isOn: settingsBinding(\.showWeekend))
             Button {
                 settingsSheet = .termWeeks

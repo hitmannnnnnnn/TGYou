@@ -17,7 +17,14 @@ struct WidgetSnapshot: Codable, Equatable {
         /// 1=周一 … 7=周日
         var dayIndex: Int
 
-        var id: String { "\(name)|\(timeText)|\(periodText)" }
+        var start: Date?
+        var end: Date?
+        var id: String { "\(name)|\(place)|\(timeText)|\(periodText)" }
+
+        func ongoing(at date: Date) -> Bool {
+            guard let start, let end else { return false }
+            return start <= date && date < end
+        }
     }
 
     var studentName: String
@@ -25,6 +32,36 @@ struct WidgetSnapshot: Codable, Equatable {
     var updatedAt: Int64
     /// 今天（或最近一个上课日）的课程，已按开始时间排序
     var courses: [Course]
+
+    // 只保存有限的日程，跨午夜时无需启动主程序。
+    var upcomingDays: [WidgetSnapshot]?
+
+    func remaining(at date: Date, calendar: Calendar = .current) -> WidgetSnapshot {
+        guard var day = ([self] + (upcomingDays ?? [])).first(where: {
+            $0.isCurrent(on: date, calendar: calendar)
+        }) else { return .empty }
+        day.upcomingDays = nil
+        // 旧快照没有结束时间，不能继续把早课显示到深夜。
+        guard day.courses.allSatisfy({ $0.end != nil && $0.start != nil }) else { return .empty }
+        day.courses.removeAll { ($0.end ?? .distantPast) <= date }
+        day.courses.sort { ($0.start ?? .distantFuture) < ($1.start ?? .distantFuture) }
+        return day
+    }
+
+    func changes(after now: Date, calendar: Calendar = .current) -> [Date] {
+        var dates = Set<Date>()
+        for day in [self] + (upcomingDays ?? []) where day.updatedAt > 0 {
+            let date = Date(timeIntervalSince1970: Double(day.updatedAt) / 1000)
+            if let midnight = calendar.dateInterval(of: .day, for: date)?.end { dates.insert(midnight) }
+            for course in day.courses {
+                if let start = course.start { dates.insert(start) }
+                if let end = course.end { dates.insert(end) }
+            }
+        }
+        return dates.filter { $0 > now }.sorted()
+    }
+
+    var mediumCourses: [Course] { Array(courses.prefix(2)) }
 
     static let fileName = "widget_snapshot.json"
 

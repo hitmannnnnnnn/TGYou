@@ -39,6 +39,7 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: model.phase)
+        .task { if model.isLoggedIn { model.refreshWidgetSnapshot() } }
         .onChange(of: scenePhase) { _, phase in
             if phase == .active { model.handleForeground() }
         }

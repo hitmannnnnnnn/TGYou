@@ -414,11 +414,13 @@ final class AppModel {
     func updateSettings(_ transform: (inout AppSettings) -> Void) {
         settingsStore.update(transform)
         settings = settingsStore.current
+        refreshWidgetSnapshot()
     }
 
     /// 把「今天上什么课」写进 App Group 容器，并让 Widget 重绘。
     func refreshWidgetSnapshot() {
-        let snapshot = WidgetSnapshotBuilder.make(schedule: schedule, settings: settings)
+        let snapshot = WidgetSnapshotBuilder.weekAhead(schedule: schedule, settings: settings, adjustments: adjustments)
+        CourseActivityController.sync(snapshot, enabled: isLoggedIn && settings.courseLiveActivity)
         WidgetSnapshotStore.save(snapshot)
         WidgetCenter.shared.reloadAllTimelines()
     }
@@ -483,6 +485,7 @@ final class AppModel {
         schedule = nil
         week = 0
         phase = .idle
+        CourseActivityController.sync(.empty, enabled: false)
         WidgetSnapshotStore.clear()
         WidgetCenter.shared.reloadAllTimelines()
         Task { await ClassReminderScheduler.cancelAll() }
