@@ -2,7 +2,7 @@ import Foundation
 
 // MARK: - 与 Kotlin `data/local/SettingsStore.kt` 的 AppSettings 一一对应
 
-enum SchedRDefaults {
+enum TGYouDefaults {
     /// URP 教务系统入口（登录页 /login，验证码 /img/captcha.jpg）
     static let urpBaseURL = "https://jwxs.tiangong.edu.cn"
     static let defaultBaseURL = urpBaseURL
@@ -43,7 +43,7 @@ struct SchoolPreset: Identifiable, Hashable {
 let schoolPresets: [SchoolPreset] = [
     SchoolPreset(
         name: "天津工业大学",
-        baseUrl: SchedRDefaults.urpBaseURL,
+        baseUrl: TGYouDefaults.urpBaseURL,
         note: "URP 教务 · 登录需图形验证码",
         short: "URP",
         english: "TIANGONG UNIVERSITY"
@@ -84,7 +84,7 @@ let schoolPresets: [SchoolPreset] = [
 struct AppSettings: Codable, Equatable {
     var account: String = ""
     var passwordEnc: String = ""
-    var baseUrl: String = SchedRDefaults.defaultBaseURL
+    var baseUrl: String = TGYouDefaults.defaultBaseURL
 
     /// 学习页自己的教务地址。
     /// `baseUrl` 决定「课表从哪来」，改了课表就会换学校；
@@ -167,7 +167,7 @@ struct AppSettings: Codable, Equatable {
 
     var skippedUpdateVersion: String = ""
     var lastUpdateCheckAt: Int64 = 0
-    var updateManifestUrl: String = SchedRDefaults.updateManifest
+    var updateManifestUrl: String = TGYouDefaults.updateManifest
 
     init() {}
 

@@ -120,7 +120,7 @@ final class BackupManagerTests: XCTestCase {
 
     override func setUpWithError() throws {
         container = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-backup-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-backup-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: container, withIntermediateDirectories: true)
 
         try Data(#"{"account":"2021001"}"#.utf8)

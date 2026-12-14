@@ -14,7 +14,7 @@ final class UJingAPITests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-ujing-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-ujing-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         store = UJingStore(directory: directory)
     }

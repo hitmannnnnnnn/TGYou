@@ -121,7 +121,7 @@ struct ExpressCookie: Codable {
 
 /// 快递登录态独立存入Keychain，不进入JSON备份及诊断日志。
 enum ExpressCredentials {
-    private static let service = "com.schedr.express"
+    private static let service = "com.hitman.tgyou.express"
     private struct Session: Codable {
         var cookies: [ExpressCookie]
         var userAgent: String

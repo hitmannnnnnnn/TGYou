@@ -11,7 +11,7 @@ final class PowerStoreTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-power-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-power-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 

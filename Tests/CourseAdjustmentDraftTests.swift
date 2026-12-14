@@ -158,7 +158,7 @@ final class CourseAdjustmentDraftTests: XCTestCase {
     /// 内存态版本与磁盘版本必须给出同样结果，否则「详情页写进去、课表页读不出来」
     func testMemoryAndDiskVersionsAgree() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-adj-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-adj-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
 

@@ -182,7 +182,7 @@ struct ScheduleWidgetView: View {
 
 @main
 struct TGYouWidget: Widget {
-    let kind: String = "SchedRWidget"
+    let kind: String = "TGYouWidget"
 
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: kind, provider: ScheduleProvider()) { entry in

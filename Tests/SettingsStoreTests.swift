@@ -19,7 +19,7 @@ final class SettingsStoreTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-settings-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-settings-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         file = directory.appendingPathComponent("settings.json")
     }
@@ -32,7 +32,7 @@ final class SettingsStoreTests: XCTestCase {
 
     func testDefaultsWhenFileMissing() {
         let store = SettingsStore(directory: directory)
-        XCTAssertEqual(store.current.baseUrl, SchedRDefaults.defaultBaseURL)
+        XCTAssertEqual(store.current.baseUrl, TGYouDefaults.defaultBaseURL)
         XCTAssertEqual(store.current.termWeeks, 16)
     }
 
@@ -61,7 +61,7 @@ final class SettingsStoreTests: XCTestCase {
     func testEmptyBaseURLFallsBackToDefault() {
         let store = SettingsStore(directory: directory)
         store.update { $0.baseUrl = "   " }
-        XCTAssertEqual(store.current.baseUrl, SchedRDefaults.defaultBaseURL)
+        XCTAssertEqual(store.current.baseUrl, TGYouDefaults.defaultBaseURL)
 
         store.update { $0.baseUrl = "  2025.tiangong.edu.cn  " }
         XCTAssertEqual(store.current.baseUrl, "2025.tiangong.edu.cn", "首尾空白要裁掉")
@@ -96,7 +96,7 @@ final class SettingsStoreTests: XCTestCase {
     func testCorruptFileFallsBackToDefaults() throws {
         try Data("这不是 JSON".utf8).write(to: file)
         let store = SettingsStore(directory: directory)
-        XCTAssertEqual(store.current.baseUrl, SchedRDefaults.defaultBaseURL)
+        XCTAssertEqual(store.current.baseUrl, TGYouDefaults.defaultBaseURL)
         XCTAssertEqual(store.current.termWeeks, 16, "损坏时给默认值，而不是崩或空结构")
     }
 

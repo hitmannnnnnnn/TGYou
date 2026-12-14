@@ -132,7 +132,7 @@ final class ScheduleRepositoryTests: XCTestCase {
 
     func testScheduleCacheRoundTrip() throws {
         let temp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-cache-test-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-cache-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
 
         let cache = ScheduleCache(directory: temp)
@@ -157,7 +157,7 @@ final class ScheduleRepositoryTests: XCTestCase {
 
     func testNewerSemesterReplacesLatest() throws {
         let temp = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-cache-test-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-cache-test-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: temp) }
 
         let cache = ScheduleCache(directory: temp)

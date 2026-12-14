@@ -139,7 +139,7 @@ final class WidgetSnapshotTests: XCTestCase {
 
     func testSnapshotRoundTripThroughStore() throws {
         let directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-widget-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-widget-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: directory) }
 
         let schedule = CachedSchedule(

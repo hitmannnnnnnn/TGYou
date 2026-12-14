@@ -13,7 +13,7 @@ final class EffectiveCoursesTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-effective-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-effective-\(UUID().uuidString)")
         cache = ScheduleCache(directory: directory)
         store = CourseAdjustmentStore(directory: directory)
     }

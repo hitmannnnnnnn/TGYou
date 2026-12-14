@@ -8,7 +8,7 @@ final class FriendTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-friend-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-friend-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 

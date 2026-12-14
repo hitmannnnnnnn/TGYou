@@ -24,7 +24,7 @@ enum CryptoError: Error {
 }
 
 enum Crypto {
-    private static let service = "com.schedr.crypto"
+    private static let service = "com.hitman.tgyou.crypto"
     private static let account = "timetable_master_key"
     private static let keyLock = NSLock()
     nonisolated(unsafe) private static var cachedKey: SymmetricKey?

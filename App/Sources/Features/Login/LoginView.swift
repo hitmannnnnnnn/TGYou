@@ -6,7 +6,7 @@ struct LoginView: View {
     @State private var account: String = ""
     @State private var password: String = ""
     @State private var baseUrl: String =
-        schoolPresets.first?.baseUrl ?? SchedRDefaults.defaultBaseURL
+        schoolPresets.first?.baseUrl ?? TGYouDefaults.defaultBaseURL
 
     private var isSyncing: Bool {
         if case .syncing = model.phase { return true }

@@ -63,8 +63,8 @@
 	</array>
 	<key>BGTaskSchedulerPermittedIdentifiers</key>
 	<array>
-		<string>com.schedr.app.refresh</string>
-		<string>com.schedr.app.scorepoll</string>
+		<string>com.hitman.tgyou.refresh</string>
+		<string>com.hitman.tgyou.scorepoll</string>
 	</array>
 
 	<!-- 只用了系统 TLS，属于豁免项，避免每次上传都被问出口合规 -->

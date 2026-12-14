@@ -9,7 +9,7 @@ final class CourseNotesStoreTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-notes-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-notes-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         store = CourseNotesStore(directory: directory)
     }

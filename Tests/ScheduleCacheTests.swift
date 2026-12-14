@@ -12,7 +12,7 @@ final class ScheduleCacheTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-cache-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-cache-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         cache = ScheduleCache(directory: directory)
     }

@@ -93,7 +93,7 @@ final class SettingsStore {
         // baseUrl 为空时回落默认入口（Android：takeIf { it.isNotBlank() } ?: DEFAULT）
         let trimmedBase = out.baseUrl.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmedBase.isEmpty {
-            out.baseUrl = SchedRDefaults.defaultBaseURL
+            out.baseUrl = TGYouDefaults.defaultBaseURL
         } else {
             out.baseUrl = trimmedBase
         }

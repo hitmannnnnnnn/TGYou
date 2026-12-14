@@ -38,7 +38,7 @@ final class PyBridge {
 
     static let shared = PyBridge()
 
-    private let queue = DispatchQueue(label: "com.schedr.python", qos: .userInitiated)
+    private let queue = DispatchQueue(label: "com.hitman.tgyou.python", qos: .userInitiated)
     private let lock = NSLock()
     private var started = false
 
@@ -71,7 +71,7 @@ final class PyBridge {
 
         let code: Int32 = home.withCString { homePtr in
             searchPath.withCString { modulesPtr in
-                schedr_py_start(homePtr, modulesPtr)
+                tgyou_py_start(homePtr, modulesPtr)
             }
         }
         guard code == 0 else { throw PyBridgeError.python(lastError()) }
@@ -86,7 +86,7 @@ final class PyBridge {
 
     /// CPython 版本串，例如 "3.12.11 (main, ...)"。
     var version: String {
-        guard let raw = schedr_py_version() else { return "" }
+        guard let raw = tgyou_py_version() else { return "" }
         return String(cString: raw)
     }
 
@@ -98,7 +98,7 @@ final class PyBridge {
     /// 不能因为源码里搜不到就删掉。
     func selftest() throws {
         try start()
-        guard schedr_py_selftest() == 0 else {
+        guard tgyou_py_selftest() == 0 else {
             throw PyBridgeError.python(lastError())
         }
     }
@@ -122,7 +122,7 @@ final class PyBridge {
             let result: UnsafeMutablePointer<CChar>? = module.withCString { modulePtr in
                 function.withCString { functionPtr in
                     pointers.withUnsafeBufferPointer { buffer in
-                        schedr_py_call(modulePtr, functionPtr, buffer.baseAddress, Int32(args.count))
+                        tgyou_py_call(modulePtr, functionPtr, buffer.baseAddress, Int32(args.count))
                     }
                 }
             }
@@ -130,7 +130,7 @@ final class PyBridge {
             guard let result else {
                 throw PyBridgeError.python(lastError())
             }
-            defer { schedr_py_free(result) }
+            defer { tgyou_py_free(result) }
             return String(cString: result)
         }
     }
@@ -152,7 +152,7 @@ final class PyBridge {
             let raw: UnsafeMutablePointer<UInt8>? = module.withCString { modulePtr in
                 function.withCString { functionPtr in
                     pointers.withUnsafeBufferPointer { buffer in
-                        schedr_py_call_bytes(
+                        tgyou_py_call_bytes(
                             modulePtr, functionPtr, buffer.baseAddress,
                             Int32(args.count), &length
                         )
@@ -162,7 +162,7 @@ final class PyBridge {
             guard let raw else {
                 throw PyBridgeError.python(lastError())
             }
-            defer { schedr_py_free(raw) }
+            defer { tgyou_py_free(raw) }
             return Data(bytes: raw, count: length)
         }
     }
@@ -170,7 +170,7 @@ final class PyBridge {
     // MARK: - 私有
 
     private func lastError() -> String {
-        guard let raw = schedr_py_last_error() else { return "unknown" }
+        guard let raw = tgyou_py_last_error() else { return "unknown" }
         let text = String(cString: raw)
         return text.isEmpty ? "unknown" : text
     }

@@ -11,7 +11,7 @@ final class StoreWriteFailureTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-store-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-store-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 

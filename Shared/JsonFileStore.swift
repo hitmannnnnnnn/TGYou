@@ -8,7 +8,7 @@ import Foundation
 enum AppPaths {
     /// App Group 标识。Widget / 通知扩展要和主 App 共享数据时必须一致。
     /// 首次配置签名时在 Apple Developer 后台创建，并写进 entitlements。
-    static let appGroupID = "group.com.schedr.app"
+    static let appGroupID = "group.com.hitman.tgyou"
 
     /// 主数据目录：优先 App Group 容器（这样小组件能读到），退回 Application Support。
     static var container: URL {
@@ -16,7 +16,7 @@ enum AppPaths {
             return url
         }
         let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        return base.appendingPathComponent("SchedR", isDirectory: true)
+        return base.appendingPathComponent("TGYou", isDirectory: true)
     }
 
     static var documents: URL {

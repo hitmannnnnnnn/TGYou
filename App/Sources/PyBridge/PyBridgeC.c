@@ -110,7 +110,7 @@ static PyObject *invoke(const char *module, const char *function,
     return result;
 }
 
-int schedr_py_start(const char *home, const char *pythonPath) {
+int tgyou_py_start(const char *home, const char *pythonPath) {
     if (g_started) return 0;
     clear_error();
 
@@ -130,11 +130,11 @@ int schedr_py_start(const char *home, const char *pythonPath) {
     return 0;
 }
 
-const char *schedr_py_version(void) {
+const char *tgyou_py_version(void) {
     return Py_GetVersion();
 }
 
-int schedr_py_selftest(void) {
+int tgyou_py_selftest(void) {
     if (!g_started) {
         set_error("解释器未启动");
         return -1;
@@ -148,11 +148,11 @@ int schedr_py_selftest(void) {
     return rc;
 }
 
-const char *schedr_py_last_error(void) {
+const char *tgyou_py_last_error(void) {
     return g_error;
 }
 
-char *schedr_py_call(const char *module, const char *function,
+char *tgyou_py_call(const char *module, const char *function,
                      const char *const *args, int argCount) {
     if (!g_started) {
         set_error("解释器未启动");
@@ -196,7 +196,7 @@ char *schedr_py_call(const char *module, const char *function,
     return output;
 }
 
-unsigned char *schedr_py_call_bytes(const char *module, const char *function,
+unsigned char *tgyou_py_call_bytes(const char *module, const char *function,
                                     const char *const *args, int argCount,
                                     size_t *outLength) {
     if (outLength) *outLength = 0;
@@ -228,11 +228,11 @@ unsigned char *schedr_py_call_bytes(const char *module, const char *function,
     return output;
 }
 
-void schedr_py_free(void *pointer) {
+void tgyou_py_free(void *pointer) {
     free(pointer);
 }
 
-void schedr_py_shutdown(void) {
+void tgyou_py_shutdown(void) {
     if (!g_started) return;
     PyGILState_STATE gil = PyGILState_Ensure();
     Py_FinalizeEx();

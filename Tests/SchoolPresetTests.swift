@@ -13,7 +13,7 @@ final class SchoolPresetTests: XCTestCase {
     }
 
     func testFirstPresetIsTianjinTech() {
-        XCTAssertEqual(schoolPresets.first?.baseUrl, SchedRDefaults.urpBaseURL)
+        XCTAssertEqual(schoolPresets.first?.baseUrl, TGYouDefaults.urpBaseURL)
         XCTAssertEqual(schoolPresets.first?.short, "URP")
     }
 
@@ -32,6 +32,6 @@ final class SchoolPresetTests: XCTestCase {
 
     func testDefaultBaseURLMatchesFirstPreset() {
         // 兜底常量必须与预设一致，否则「预设为空时」的回落会指向别处
-        XCTAssertEqual(SchedRDefaults.defaultBaseURL, schoolPresets.first?.baseUrl)
+        XCTAssertEqual(TGYouDefaults.defaultBaseURL, schoolPresets.first?.baseUrl)
     }
 }

@@ -17,7 +17,7 @@ final class JsonFileStoreTests: XCTestCase {
 
     override func setUpWithError() throws {
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("schedr-json-\(UUID().uuidString)")
+            .appendingPathComponent("tgyou-json-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
     }
 
@@ -114,6 +114,6 @@ final class JsonFileStoreTests: XCTestCase {
 
     func testAppGroupIdentifierIsStable() {
         // 小组件与主 App 靠这个字符串共享容器，改动会让小组件读不到数据
-        XCTAssertEqual(AppPaths.appGroupID, "group.com.schedr.app")
+        XCTAssertEqual(AppPaths.appGroupID, "group.com.hitman.tgyou")
     }
 }
