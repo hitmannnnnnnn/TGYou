@@ -28,3 +28,24 @@ puts "App ID #{app.fetch('id')}"
 end
 puts "分发证书数量 #{api('certificates?filter[certificateType]=DISTRIBUTION').size}"
 puts "内部组数量 #{api("betaGroups?filter[app]=#{app['id']}&filter[isInternalGroup]=true").size}"
+
+if ENV['POLL']
+  80.times do
+    build=api("builds?filter[app]=#{app['id']}&filter[version]=#{ENV.fetch('BUILD')}").first
+    if build
+      state=build['attributes']['processingState']
+      puts "处理状态 #{state}"
+      abort '苹果处理失败' if %w[FAILED INVALID].include?(state)
+      if state=='VALID'
+        detail=api("builds/#{build['id']}/buildBetaDetail")['attributes']
+        puts "状态 #{detail['internalBuildState']} 构建 #{build['id']}"
+        exit 0 if %w[READY_FOR_BETA_TESTING IN_BETA_TESTING].include?(detail['internalBuildState'])
+        abort '需要处理加密声明' if detail['internalBuildState']=='MISSING_EXPORT_COMPLIANCE'
+      end
+    else
+      puts '处理队列等待中'
+    end
+    sleep 30
+  end
+  abort '等待超时，请核对苹果后台'
+end

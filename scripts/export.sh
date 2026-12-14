@@ -9,8 +9,23 @@ else
   printf %s "$KEY" | base64 -D > "$AUTH"
 fi
 unset KEY
+openssl pkcs8 -topk8 -nocrypt -in "$AUTH" -out "$AUTH.clean"
+mv "$AUTH.clean" "$AUTH"
+test -s "$AUTH"
 python3 - <<'PY'
 import os,plistlib
 plistlib.dump(dict(method='app-store-connect',teamID=os.environ['TEAM'],signingStyle='automatic',manageAppVersionAndBuildNumber=False,testFlightInternalTestingOnly=True),open('options.plist','wb'))
 PY
 xcodebuild -exportArchive -archivePath build/TGYou.xcarchive -exportPath build/export -exportOptionsPlist options.plist -allowProvisioningUpdates -authenticationKeyPath "$AUTH" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
+
+ipa=(build/export/*.ipa)
+test -f "${ipa[0]}"
+ditto -x -k "${ipa[0]}" audit
+python3 scripts/verify_release.py
+export API_PRIVATE_KEYS_DIR="$RUNNER_TEMP"
+xcrun altool --upload-app -f "${ipa[0]}" -t ios --apiKey "$KID" --apiIssuer "$ISS" > "$RUNNER_TEMP/upload.log" 2>&1 || {
+  grep -Eo 'ITMS-[0-9]+|[A-Za-z ]{3,50}\(-?[0-9]+\)' "$RUNNER_TEMP/upload.log" || true
+  exit 1
+}
+echo '上传已完成，查询苹果处理结果'
+POLL=1 ruby scripts/asc.rb
