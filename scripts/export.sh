@@ -14,9 +14,9 @@ mv "$AUTH.clean" "$AUTH"
 test -s "$AUTH"
 python3 - <<'PY'
 import os,plistlib
-plistlib.dump(dict(method='app-store-connect',teamID=os.environ['TEAM'],signingStyle='automatic',manageAppVersionAndBuildNumber=False,testFlightInternalTestingOnly=True),open('options.plist','wb'))
+plistlib.dump(dict(method='app-store-connect',teamID=os.environ['TEAM'],signingStyle='manual',signingCertificate='Apple Distribution',provisioningProfiles=dict(line.strip().split('=') for line in open(os.environ['PROFILES'])),manageAppVersionAndBuildNumber=False,testFlightInternalTestingOnly=True),open('options.plist','wb'))
 PY
-xcodebuild -exportArchive -archivePath build/TGYou.xcarchive -exportPath build/export -exportOptionsPlist options.plist -allowProvisioningUpdates -authenticationKeyPath "$AUTH" -authenticationKeyID "$KID" -authenticationKeyIssuerID "$ISS"
+xcodebuild -exportArchive -archivePath build/TGYou.xcarchive -exportPath build/export -exportOptionsPlist options.plist
 
 ipa=(build/export/*.ipa)
 test -f "${ipa[0]}"

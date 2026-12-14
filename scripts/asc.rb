@@ -5,13 +5,22 @@ require 'json'
 def encode(data)
   Base64.urlsafe_encode64(data, padding: false)
 end
-def api(path)
+def api(path,body=nil)
   now = Time.now.to_i
   jwt = [encode({alg:'ES256',kid:ENV.fetch('KID'),typ:'JWT'}.to_json),encode({iss:ENV.fetch('ISS'),iat:now-10,exp:now+600,aud:'appstoreconnect-v1'}.to_json)].join('.')
   key = OpenSSL::PKey.read(File.read(ENV.fetch('AUTH')))
   sig = OpenSSL::ASN1.decode(key.sign('SHA256',jwt)).value.map{|n| n.value.to_s(2).rjust(32,"\0")}.join
   uri = URI("https://api.appstoreconnect.apple.com/v1/#{path}")
-  res = Net::HTTP.get_response(uri,{'Authorization'=>"Bearer #{jwt}.#{encode(sig)}"})
+  req=body ? Net::HTTP::Post.new(uri) : Net::HTTP::Get.new(uri)
+  req['Authorization']="Bearer #{jwt}.#{encode(sig)}"
+  if body
+    req['Content-Type']='application/json'
+    req.body={data:body}.to_json
+  end
+  res=Net::HTTP.start(uri.host,uri.port,use_ssl:true){|http|http.request(req)}
+  unless res.is_a?(Net::HTTPSuccess)
+    puts "失败 #{JSON.parse(res.body).fetch('errors',[]).map{|e|e['code']}.join(',')}"
+  end
   abort "API #{path.split('?').first} HTTP #{res.code}" unless res.is_a?(Net::HTTPSuccess)
   JSON.parse(res.body).fetch('data')
 end
@@ -49,3 +58,47 @@ if ENV['POLL']
   end
   abort '等待超时，请核对苹果后台'
 end
+def provision(bundle)
+  require 'fileutils'
+  key=OpenSSL::PKey::RSA.new(ENV.fetch('SIGN_RSA'))
+  certs=api('certificates?filter[certificateType]=DISTRIBUTION')
+  match=certs.find do |c|
+    x=OpenSSL::X509::Certificate.new(Base64.decode64(c['attributes']['certificateContent']))
+    x.public_key.n==key.n && x.not_after>Time.now
+  end
+  unless match
+    csr=OpenSSL::X509::Request.new
+    csr.version=0
+    csr.subject=OpenSSL::X509::Name.parse('/CN=TGYou Internal Testing')
+    csr.public_key=key.public_key
+    csr.sign(key,OpenSSL::Digest::SHA256.new)
+    match=api('certificates',{type:'certificates',attributes:{certificateType:'DISTRIBUTION',csrContent:csr.to_pem}})
+  end
+  cert=OpenSSL::X509::Certificate.new(Base64.decode64(match['attributes']['certificateContent']))
+  abort '证书不匹配' unless cert.public_key.n==key.n && cert.subject.to_a.any?{|k,v,*_| k=='OU' && v==ENV.fetch('TEAM')}
+  puts "签名证书匹配"
+  File.binwrite(ENV.fetch('P12'),OpenSSL::PKCS12.create(ENV.fetch('PASS'),'TGYou',key,cert).to_der)
+  dir=File.expand_path('~/Library/Developer/Xcode/UserData/Provisioning Profiles')
+  FileUtils.mkdir_p(dir)
+  spec=File.read('project.yml')
+  [bundle,bundle+'.widget'].each do |id|
+    bid=api("bundleIds?filter[identifier]=#{id}").first.fetch('id')
+    name="TGYou-#{id}-#{match['id']}"
+    profile=api("profiles?filter[name]=#{name}").find{|p|p['attributes']['profileState']=='ACTIVE'}
+    unless profile
+      profile=api('profiles',{type:'profiles',attributes:{name:name,profileType:'IOS_APP_STORE'},
+        relationships:{bundleId:{data:{type:'bundleIds',id:bid}},certificates:{data:[{type:'certificates',id:match['id']}]}}})
+    end
+    a=profile['attributes']
+    path="#{dir}/#{a['uuid']}.mobileprovision"
+    File.binwrite(path,Base64.decode64(a.fetch('profileContent')))
+    ent=IO.popen(['security','cms','-D','-i',path], &:read)
+    abort "签名描述文件缺少共享组 #{id}" unless ent.include?('<string>group.com.hitman.tgyou</string>')
+    spec.sub!("PRODUCT_BUNDLE_IDENTIFIER: #{id}\n","PRODUCT_BUNDLE_IDENTIFIER: #{id}\n        CODE_SIGN_STYLE: Manual\n        CODE_SIGN_IDENTITY: Apple Distribution\n        DEVELOPMENT_TEAM: #{ENV.fetch('TEAM')}\n        PROVISIONING_PROFILE_SPECIFIER: #{name}\n") or abort '配置缺失'
+    File.open(ENV.fetch('PROFILES'),'a'){|f|f.puts "#{id}=#{name}"}
+    puts "签名描述文件匹配 #{id}"
+  end
+  File.write('project.yml',spec)
+end
+
+provision(bundle) if ENV['SIGN_RSA']
