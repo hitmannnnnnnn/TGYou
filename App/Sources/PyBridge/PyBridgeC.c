@@ -124,6 +124,11 @@ int tgyou_py_start(const char *home, const char *pythonPath) {
         set_error("Py_InitializeEx 失败");
         return -1;
     }
+    if (PyRun_SimpleString("import tgyou_frameworks\n") != 0) {
+        set_error("扩展加载器初始化失败");
+        PyEval_SaveThread();
+        return -1;
+    }
     // 释放主线程持有的 GIL，之后统一用 PyGILState_Ensure/Release
     PyEval_SaveThread();
     g_started = 1;
@@ -142,7 +147,7 @@ int tgyou_py_selftest(void) {
     PyGILState_STATE gil = PyGILState_Ensure();
     clear_error();
     int rc = PyRun_SimpleString(
-        "import json, hashlib, base64, urllib.request, urllib.parse, ssl, http.cookiejar\n");
+        "import math, json, hashlib, base64, urllib.request, urllib.parse, ssl, http.cookiejar\n");
     PyGILState_Release(gil);
     if (rc != 0) set_error("stdlib 自检失败（见控制台输出）");
     return rc;
