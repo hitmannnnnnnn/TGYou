@@ -77,7 +77,12 @@ def provision(bundle)
   cert=OpenSSL::X509::Certificate.new(Base64.decode64(match['attributes']['certificateContent']))
   abort '证书不匹配' unless cert.public_key.n==key.n && cert.subject.to_a.any?{|k,v,*_| k=='OU' && v==ENV.fetch('TEAM')}
   puts "签名证书匹配"
-  File.binwrite(ENV.fetch('P12'),OpenSSL::PKCS12.create(ENV.fetch('PASS'),'TGYou',key,cert).to_der)
+  # 钥匙串需要兼容的 PKCS12 版本，私钥只通过管道传递。
+  ssl='/opt/homebrew/opt/openssl@3/bin/openssl'
+  IO.popen([ssl,'pkcs12','-export','-legacy','-keypbe','PBE-SHA1-3DES','-certpbe','PBE-SHA1-3DES','-macalg','sha1','-passout','env:PASS','-out',ENV.fetch('P12')],'w') do |io|
+    io.write(key.to_pem+cert.to_pem)
+  end
+  abort '签名容器生成失败' unless $?.success?
   dir=File.expand_path('~/Library/Developer/Xcode/UserData/Provisioning Profiles')
   FileUtils.mkdir_p(dir)
   spec=File.read('project.yml')
