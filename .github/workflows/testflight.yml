@@ -1,12 +1,17 @@
 name: TestFlight
 on:
   workflow_dispatch:
+    inputs:
+      check_build:
+        description: 仅查询已有构建号（留空则打包上传）
+        type: string
+        required: false
 permissions:
   contents: read
 concurrency: tgyou-testflight
 jobs:
   release:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && inputs.check_build == ''
     runs-on: macos-26
     timeout-minutes: 65
     steps:
@@ -70,3 +75,34 @@ jobs:
           KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
           TEAM: ${{ secrets.APPLE_TEAM_ID }}
         run: bash scripts/export.sh
+
+  status:
+    if: github.ref == 'refs/heads/main' && inputs.check_build != ''
+    runs-on: macos-26
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 查询已上传的构建
+        env:
+          BUILD: ${{ inputs.check_build }}
+          KID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISS: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eu
+          umask 077
+          [[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]]
+          export AUTH="$RUNNER_TEMP/AuthKey_$KID.p8"
+          trap 'rm -f "$AUTH"' EXIT
+          if [[ "$KEY" == *"BEGIN PRIVATE KEY"* ]]; then
+            printf '%b\n' "$KEY" > "$AUTH"
+          else
+            printf %s "$KEY" | base64 -D > "$AUTH"
+          fi
+          unset KEY
+          xcodebuild -version
+          [[ "$BUILD" =~ ^[0-9]+$ ]]
+          POLL=1 ruby scripts/asc.rb

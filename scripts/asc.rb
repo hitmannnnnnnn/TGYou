@@ -28,16 +28,6 @@ $stdout.sync=true
 bundle='com.hitman.tgyou'
 app=api("apps?filter[bundleId]=#{bundle}").first or abort '未找到应用'
 puts "App ID #{app.fetch('id')}"
-%W[#{bundle} #{bundle}.widget].each do |id|
-  item=api("bundleIds?filter[identifier]=#{id}").find{|b| b["attributes"]["identifier"]==id}
-  puts "#{id} 注册=#{!!item}"
-  if item
-    puts api("bundleIds/#{item['id']}/bundleIdCapabilities").map{|x|x['attributes']['capabilityType']}.join(',')
-  end
-end
-puts "分发证书数量 #{api('certificates?filter[certificateType]=DISTRIBUTION').size}"
-puts "内部组数量 #{api("betaGroups?filter[app]=#{app['id']}&filter[isInternalGroup]=true").size}"
-
 if ENV['POLL']
   80.times do
     build=api("builds?filter[app]=#{app['id']}&filter[version]=#{ENV.fetch('BUILD')}").first
@@ -49,6 +39,7 @@ if ENV['POLL']
         detail=api("builds/#{build['id']}/buildBetaDetail")['attributes']
         puts "状态 #{detail['internalBuildState']} 构建 #{build['id']}"
         exit 0 if %w[READY_FOR_BETA_TESTING IN_BETA_TESTING].include?(detail['internalBuildState'])
+        abort '处理异常' if %w[PROCESSING_EXCEPTION EXPIRED].include?(detail['internalBuildState'])
         abort '需要处理加密声明' if detail['internalBuildState']=='MISSING_EXPORT_COMPLIANCE'
       end
     else
@@ -58,6 +49,16 @@ if ENV['POLL']
   end
   abort '等待超时，请核对苹果后台'
 end
+%W[#{bundle} #{bundle}.widget].each do |id|
+  item=api("bundleIds?filter[identifier]=#{id}").find{|b| b["attributes"]["identifier"]==id}
+  puts "#{id} 注册=#{!!item}"
+  if item
+    puts api("bundleIds/#{item['id']}/bundleIdCapabilities").map{|x|x['attributes']['capabilityType']}.join(',')
+  end
+end
+puts "分发证书数量 #{api('certificates?filter[certificateType]=DISTRIBUTION').size}"
+puts "内部组数量 #{api("betaGroups?filter[app]=#{app['id']}&filter[isInternalGroup]=true").size}"
+
 def provision(bundle)
   require 'fileutils'
   key=OpenSSL::PKey::RSA.new(ENV.fetch('SIGN_RSA'))
