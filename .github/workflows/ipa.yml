@@ -1,6 +1,6 @@
 name: Unsigned IPA
 
-# 触发：快递运单查询与取件体验验收包
+# 产物仅用于本地签名，构建端不接触开发证书与设备信息。
 
 # 只用 workflow_dispatch 手动触发：一次 macOS runner 按 10 倍计费，
 # 没必要每次 push 都打 IPA，需要安装测试时再点一下。
@@ -56,7 +56,7 @@ jobs:
           DEV=$(find "$DIR" -name '*-iphoneos.so' 2>/dev/null | wc -l | tr -d ' ')
           SIM=$(find "$DIR" -name '*-iphonesimulator.so' 2>/dev/null | wc -l | tr -d ' ')
           echo "iphoneos=$DEV iphonesimulator=$SIM"
-          if [ "${DEV:-0}" -lt 10 ]; then
+          if [ "${DEV:-0}" -lt 60 ]; then
             echo "::error::真机扩展模块太少（iphoneos=${DEV:-0}），包在真机上会 import 失败"
             exit 1
           fi
@@ -151,7 +151,8 @@ jobs:
       - name: Show bundle info
         run: |
           APP="build/TGYou.xcarchive/Products/Applications/TGYou.app"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" "$APP/Info.plist" || true
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/Info.plist")" = "com.hitman.tgyou"
+          test "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$APP/PlugIns/TGYouWidget.appex/Info.plist")" = "com.hitman.tgyou.widget"
           /usr/libexec/PlistBuddy -c "Print :CFBundleShortVersionString" "$APP/Info.plist" || true
           /usr/libexec/PlistBuddy -c "Print :MinimumOSVersion" "$APP/Info.plist" || true
           echo "架构："
