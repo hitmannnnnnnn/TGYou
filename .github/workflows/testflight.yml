@@ -8,7 +8,7 @@ on:
         required: false
 permissions:
   contents: read
-concurrency: tgyou-testflight
+concurrency: tgyou-testflight-${{ inputs.check_build || 'release' }}
 jobs:
   release:
     if: github.ref == 'refs/heads/main' && inputs.check_build == ''
@@ -105,4 +105,4 @@ jobs:
           unset KEY
           xcodebuild -version
           [[ "$BUILD" =~ ^[0-9]+$ ]]
-          POLL=1 ruby scripts/asc.rb
+          SINGLE=1 POLL=1 ruby scripts/asc.rb

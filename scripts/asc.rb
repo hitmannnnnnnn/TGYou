@@ -29,7 +29,24 @@ bundle='com.hitman.tgyou'
 app=api("apps?filter[bundleId]=#{bundle}").first or abort '未找到应用'
 puts "App ID #{app.fetch('id')}"
 if ENV['POLL']
-  80.times do
+  80.times do |attempt|
+    if attempt%4==0
+      uploads=api("apps/#{app['id']}/buildUploads?limit=100")
+      upload=uploads.find{|u|u['attributes']['cfBundleVersion']==ENV.fetch('BUILD')}
+      if upload
+        attrs=upload.fetch('attributes')
+        state=attrs.fetch('state')
+        state={'state'=>state} if state.is_a?(String)
+        puts "上传记录 #{attrs['cfBundleShortVersionString']} (#{attrs['cfBundleVersion']}) #{state['state']}"
+        (Array(state['errors']) + Array(state['warnings'])).first(8).each do |issue|
+          msg=issue['description'].to_s.gsub(/[A-Za-z0-9_-]{20,}/,'***').gsub(/[^[:print:]]/,' ')
+          puts "检查 #{issue['code']} #{msg[0,240]}"
+        end
+        abort '上传处理失败' if state['state']=='FAILED'
+      else
+        puts '上传记录尚不可见'
+      end
+    end
     build=api("builds?filter[app]=#{app['id']}&filter[version]=#{ENV.fetch('BUILD')}").first
     if build
       state=build['attributes']['processingState']
@@ -45,6 +62,7 @@ if ENV['POLL']
     else
       puts '处理队列等待中'
     end
+    abort '处理未完成' if ENV['SINGLE']
     sleep 30
   end
   abort '等待超时，请核对苹果后台'
