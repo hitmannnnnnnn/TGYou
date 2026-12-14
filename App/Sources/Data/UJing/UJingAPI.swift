@@ -158,7 +158,7 @@ enum UJingAPI {
             }
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await LocalEvents.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         let text = String(data: data, encoding: .utf8) ?? ""
         return try parseResponse(status: status, body: text)

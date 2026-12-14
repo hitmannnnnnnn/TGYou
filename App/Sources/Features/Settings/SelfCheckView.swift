@@ -10,6 +10,8 @@ struct SelfCheckView: View {
     @State private var running = false
     @State private var copied = false
 
+    @State private var log = LocalEvents.shared.report
+
     var body: some View {
         List {
             Section {
@@ -28,6 +30,14 @@ struct SelfCheckView: View {
                 Text("只做本地只读检查，不联网、不读取你的账号信息。")
             }
 
+            Section("本机诊断") {
+                Text(log).font(.caption.monospaced()).textSelection(.enabled)
+                ShareLink(item: log) { Label("导出诊断日志", systemImage: "square.and.arrow.up") }
+                Button("清空日志", role: .destructive) {
+                    LocalEvents.shared.clear()
+                    log = LocalEvents.shared.report
+                }
+            }
             ForEach(items) { item in
                 Section {
                     LabeledContent {
@@ -81,7 +91,7 @@ struct SelfCheckView: View {
 
     private func run() async {
         running = true
-        defer { running = false }
+        defer { running = false; log = LocalEvents.shared.report }
 
         var results: [SelfCheckItem] = []
 
@@ -92,11 +102,10 @@ struct SelfCheckView: View {
             try bridge.selftest()
             let info = (try? bridge.call("urp_bridge", "platform_info")) ?? ""
             // 再逐个 import 扩展模块：真机上最常坏的就是这一步
-            let probe = (try? bridge.call("urp_bridge", "import_probe")) ?? ""
-            let broken = probe
-                .split(separator: ",")
-                .filter { !$0.hasSuffix("=ok") }
-                .map(String.init)
+            let probe = try bridge.call("urp_bridge", "import_probe")
+            let checks = Set(probe.split(separator: ",").map(String.init))
+            let broken = ["json", "hashlib", "math", "ssl", "zlib", "sqlite3", "urllib.request"]
+                .filter { !checks.contains($0 + "=ok") }
 
             results.append(SelfCheckItem(
                 id: "python",

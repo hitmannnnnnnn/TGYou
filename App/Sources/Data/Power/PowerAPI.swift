@@ -300,7 +300,7 @@ enum PowerAPI {
             request.httpBody = Data(body.utf8)
         }
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await LocalEvents.data(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             // ★ 服务端对「用户名或密码错误」这类业务失败也返回 400，
             //   但响应体里有可读的 message。丢掉它只显示「HTTP 400」，

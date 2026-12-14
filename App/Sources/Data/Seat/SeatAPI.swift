@@ -276,7 +276,7 @@ enum SeatAPI {
         }.joined(separator: "&")
         request.httpBody = Data(body.utf8)
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await LocalEvents.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
             throw SeatError.message("座位接口 HTTP \(status)")
@@ -288,7 +288,7 @@ enum SeatAPI {
         var request = URLRequest(url: url)
         request.timeoutInterval = 20
         request.setValue("https://reserve.chaoxing.com/", forHTTPHeaderField: "Referer")
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await LocalEvents.data(for: request)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0
         guard (200...299).contains(status) else {
             throw SeatError.message("座位接口 HTTP \(status)")
@@ -326,7 +326,7 @@ enum SeatAPI {
             XuexitongCookieBridge.cookieHeader(cookies), forHTTPHeaderField: "Cookie"
         )
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await LocalEvents.data(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             throw SeatError.badResponse(http.statusCode)
         }

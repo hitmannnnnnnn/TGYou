@@ -75,6 +75,7 @@ final class PyBridge {
             }
         }
         guard code == 0 else { throw PyBridgeError.python(lastError()) }
+        LocalEvents.shared.record(.started)
         started = true
     }
 
@@ -170,6 +171,7 @@ final class PyBridge {
     // MARK: - 私有
 
     private func lastError() -> String {
+        LocalEvents.shared.record(.python)
         guard let raw = tgyou_py_last_error() else { return "unknown" }
         let text = String(cString: raw)
         return text.isEmpty ? "unknown" : text

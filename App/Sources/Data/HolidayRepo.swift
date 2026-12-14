@@ -90,7 +90,7 @@ enum HolidayRepo {
         request.timeoutInterval = 15
         request.setValue("Mozilla/5.0", forHTTPHeaderField: "User-Agent")
 
-        let (data, response) = try await URLSession.shared.data(for: request)
+        let (data, response) = try await LocalEvents.data(for: request)
         if let http = response as? HTTPURLResponse, http.statusCode != 200 {
             throw HolidayError.badResponse(http.statusCode)
         }
