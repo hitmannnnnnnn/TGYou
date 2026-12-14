@@ -51,12 +51,20 @@ if ENV['POLL']
     if build
       state=build['attributes']['processingState']
       puts "处理状态 #{state}"
+      a=build.fetch('attributes')
+      puts "检查 uploadedDate=#{a['uploadedDate']} expirationDate=#{a['expirationDate']} expired=#{a['expired']} audience=#{a['buildAudienceType']} encryption=#{a['usesNonExemptEncryption']}"
       abort '苹果处理失败' if %w[FAILED INVALID].include?(state)
       if state=='VALID'
         detail=api("builds/#{build['id']}/buildBetaDetail")['attributes']
         puts "状态 #{detail['internalBuildState']} 构建 #{build['id']}"
         exit 0 if %w[READY_FOR_BETA_TESTING IN_BETA_TESTING].include?(detail['internalBuildState'])
-        abort '处理异常' if %w[PROCESSING_EXCEPTION EXPIRED].include?(detail['internalBuildState'])
+        if %w[PROCESSING_EXCEPTION EXPIRED].include?(detail['internalBuildState'])
+          puts "检查 内部组数量 #{api("betaGroups?filter[app]=#{app['id']}&filter[isInternalGroup]=true").size}"
+          puts "检查 分发证书数量 #{api('certificates?filter[certificateType]=DISTRIBUTION').size}"
+          item=api("bundleIds?filter[identifier]=#{bundle}").find{|b| b["attributes"]["identifier"]==bundle}
+          api("bundleIds/#{item.fetch('id')}/bundleIdCapabilities")
+          abort '处理异常'
+        end
         abort '需要处理加密声明' if detail['internalBuildState']=='MISSING_EXPORT_COMPLIANCE'
       end
     else
