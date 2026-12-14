@@ -1,0 +1,35 @@
+name: TestFlight
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: tgyou-testflight
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 65
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 检查苹果授权
+        env:
+          KID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISS: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          TEAM: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          set -eu
+          umask 077
+          [[ "$TEAM" =~ ^[A-Z0-9]{10}$ ]]
+          export AUTH="$RUNNER_TEMP/AuthKey_$KID.p8"
+          trap 'rm -f "$AUTH"' EXIT
+          if [[ "$KEY" == *"BEGIN PRIVATE KEY"* ]]; then
+            printf '%b\n' "$KEY" > "$AUTH"
+          else
+            printf %s "$KEY" | base64 -D > "$AUTH"
+          fi
+          unset KEY
+          xcodebuild -version
+          ruby scripts/asc.rb
