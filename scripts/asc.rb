@@ -29,7 +29,7 @@ bundle='com.hitman.tgyou'
 app=api("apps?filter[bundleId]=#{bundle}").first or abort '未找到应用'
 puts "App ID #{app.fetch('id')}"
 %W[#{bundle} #{bundle}.widget].each do |id|
-  item=api("bundleIds?filter[identifier]=#{id}").first
+  item=api("bundleIds?filter[identifier]=#{id}").find{|b| b["attributes"]["identifier"]==id}
   puts "#{id} 注册=#{!!item}"
   if item
     puts api("bundleIds/#{item['id']}/bundleIdCapabilities").map{|x|x['attributes']['capabilityType']}.join(',')
@@ -87,9 +87,10 @@ def provision(bundle)
   FileUtils.mkdir_p(dir)
   spec=File.read('project.yml')
   [bundle,bundle+'.widget'].each do |id|
-    bid=api("bundleIds?filter[identifier]=#{id}").first.fetch('id')
+    bid=api("bundleIds?filter[identifier]=#{id}").find{|b| b["attributes"]["identifier"]==id}.fetch('id')
     name="TGYou-#{id}-#{match['id']}"
-    profile=api("profiles?filter[name]=#{name}").find{|p|p['attributes']['profileState']=='ACTIVE'}
+    name+="-main" if id==bundle
+    profile=api("profiles?filter[name]=#{name}").find{|p|p['attributes']['profileState']=='ACTIVE' && p['attributes']['name']==name}
     unless profile
       profile=api('profiles',{type:'profiles',attributes:{name:name,profileType:'IOS_APP_STORE'},
         relationships:{bundleId:{data:{type:'bundleIds',id:bid}},certificates:{data:[{type:'certificates',id:match['id']}]}}})
@@ -98,6 +99,7 @@ def provision(bundle)
     path="#{dir}/#{a['uuid']}.mobileprovision"
     File.binwrite(path,Base64.decode64(a.fetch('profileContent')))
     ent=IO.popen(['security','cms','-D','-i',path], &:read)
+    abort "签名应用标识不匹配 #{id}" unless ent.include?("<string>#{ENV.fetch('TEAM')}.#{id}</string>")
     abort "签名描述文件缺少共享组 #{id}" unless ent.include?('<string>group.com.hitman.tgyou</string>')
     spec.sub!("PRODUCT_BUNDLE_IDENTIFIER: #{id}\n","PRODUCT_BUNDLE_IDENTIFIER: #{id}\n        CODE_SIGN_STYLE: Manual\n        CODE_SIGN_IDENTITY: Apple Distribution\n        DEVELOPMENT_TEAM: #{ENV.fetch('TEAM')}\n        PROVISIONING_PROFILE_SPECIFIER: #{name}\n") or abort '配置缺失'
     File.open(ENV.fetch('PROFILES'),'a'){|f|f.puts "#{id}=#{name}"}
