@@ -6,7 +6,7 @@ on:
         description: 构建环境
         type: choice
         default: macos-26
-        options: [macos-26, macos-15]
+        options: [macos-26, macos-15, macos-15-intel]
 permissions:
   contents: read
 concurrency: tgyou-adhoc
@@ -22,7 +22,7 @@ jobs:
         with:
           persist-credentials: false
       - name: 备用环境选择 Xcode 26
-        if: inputs.runner == 'macos-15'
+        if: startsWith(inputs.runner, 'macos-15')
         run: |
           python3 - <<'PY'
           import os, re, pathlib
