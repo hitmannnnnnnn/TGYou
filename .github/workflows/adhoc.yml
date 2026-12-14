@@ -1,0 +1,93 @@
+name: Ad Hoc iPhone
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency: tgyou-adhoc
+jobs:
+  adhoc:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 55
+    env:
+      TEAM: ${{ secrets.APPLE_TEAM_ID }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 注册或复用设备并准备独立描述文件
+        env:
+          UDID: ${{ secrets.ADHOC_IPHONE_UDID }}
+          SIGN_RSA: ${{ secrets.TGYOU_DISTRIBUTION_RSA }}
+          KID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISS: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          mkdir -p build
+          xcodebuild -version
+          export P12="$RUNNER_TEMP/adhoc.p12"
+          export PASS="$(openssl rand -hex 24)"
+          trap 'rm -f "$P12"' EXIT
+          ruby scripts/adhoc/provision.rb
+          unset SIGN_RSA KEY ISS KID
+          python3 scripts/adhoc/verify.py prepare
+          kc="$RUNNER_TEMP/adhoc.keychain-db"
+          security create-keychain -p "$PASS" "$kc"
+          security set-keychain-settings -lut 7200 "$kc"
+          security unlock-keychain -p "$PASS" "$kc"
+          security import "$P12" -k "$kc" -P "$PASS" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$PASS" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc"
+      - name: 还原教室目录
+        shell: pwsh
+        env:
+          CLASSROOM_CATALOG_KEY: ${{ secrets.CLASSROOM_CATALOG_KEY }}
+        run: ./scripts/classroom-catalog.ps1
+      - name: 自测并准备真机模块
+        run: |
+          set -euo pipefail
+          PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$PWD/App/Resources/python" python3 Tests/python/test_urp_bridge.py
+          bash scripts/fetch-python.sh
+          python3 scripts/prepare_release.py
+          brew install xcodegen
+          xcodegen generate
+          echo "BUILD=$((10000+GITHUB_RUN_NUMBER*100+GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
+      - name: 归档并导出 Release Testing IPA
+        run: |
+          set -euo pipefail
+          xcodebuild -quiet archive -project TGYou.xcodeproj -scheme TGYou -configuration Release -destination 'generic/platform=iOS' -archivePath build/TGYou.xcarchive CURRENT_PROJECT_VERSION="$BUILD"
+          xcodebuild -exportArchive -archivePath build/TGYou.xcarchive -exportPath build/export -exportOptionsPlist build/export.plist
+          ditto -x -k build/export/*.ipa audit
+      - name: 验证设备、权限、有效期及每个真机二进制
+        env:
+          UDID: ${{ secrets.ADHOC_IPHONE_UDID }}
+        run: python3 scripts/adhoc/verify.py exported
+      - name: 加密包含设备标识的安装包
+        shell: pwsh
+        env:
+          ADHOC_ARTIFACT_KEY: ${{ secrets.ADHOC_ARTIFACT_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $key = [Convert]::FromBase64String($env:ADHOC_ARTIFACT_KEY)
+          $data = [IO.File]::ReadAllBytes((Get-Item build/export/*.ipa).FullName)
+          $nonce = [Security.Cryptography.RandomNumberGenerator]::GetBytes(12)
+          $tag = [byte[]]::new(16)
+          $cipher = [byte[]]::new($data.Length)
+          $aes = [Security.Cryptography.AesGcm]::new($key,16)
+          $aes.Encrypt($nonce,$data,$cipher,$tag)
+          $aes.Dispose()
+          $file = [IO.File]::Create("TGYou-$env:BUILD.ipa.enc")
+          try { foreach ($part in ($nonce,$tag,$cipher)) { $file.Write($part,0,$part.Length) } }
+          finally { $file.Dispose() }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TGYou-AdHoc-${{ env.BUILD }}
+          path: TGYou-*.ipa.enc
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - name: 清理临时钥匙串
+        if: always()
+        run: security delete-keychain "$RUNNER_TEMP/adhoc.keychain-db" || true
