@@ -4,7 +4,18 @@ import CoreImage.CIFilterBuiltins
 
 @MainActor @Observable
 final class ExpressModel {
-    var platform: ExpressPlatform = .taobao
+    private static let lastPlatform = "express.lastPlatform"
+    var platform: ExpressPlatform {
+        didSet { UserDefaults.standard.set(platform.rawValue, forKey: Self.lastPlatform) }
+    }
+
+    init() {
+        platform = ExpressPlatform.restored(preferred: UserDefaults.standard.string(forKey: Self.lastPlatform)) {
+            $0.hasCredential(ExpressCredentials.load($0))
+        }
+    }
+
+    var verifying = false
     var busy = false
     var identity = ""
     var identityAt: Date?
@@ -48,25 +59,47 @@ final class ExpressModel {
         loginError = ""; showLogin = true
     }
     func finishLogin() async {
-        guard let webView else { return }
-        let wanted = await webView.configuration.websiteDataStore.httpCookieStore.allCookies()
-            .filter { platform.accepts(domain: $0.domain) }.map(ExpressCookie.init)
+        guard !verifying, !busy, let webView else { return }
+        verifying = true
+        defer { verifying = false }
+        loginError = ""
+        let previous = ExpressCredentials.session(platform)
+        let store = webView.configuration.websiteDataStore.httpCookieStore
+        var wanted: [ExpressCookie] = []
+        // 网页跳转结束和 WebKit 完成写入可能不同步，短暂等待。
+        for _ in 0..<8 {
+            wanted = await store.allCookies().filter { platform.accepts(domain: $0.domain) }.map(ExpressCookie.init)
+            if platform.hasCredential(wanted) { break }
+            try? await Task.sleep(for: .milliseconds(250))
+            guard !Task.isCancelled, showLogin else { return }
+        }
         guard platform.hasCredential(wanted) else { loginError = "尚未取得平台登录态，请完成官方页面登录"; return }
         do {
             guard let agent = try await webView.evaluateJavaScript("navigator.userAgent") as? String,
                   !agent.isEmpty, agent.count < 1024, !agent.contains("\n"), !agent.contains("\r") else {
                 throw ExpressFailure.message("未取得本机浏览器信息，请重试")
             }
-            try ExpressCredentials.save(wanted, platform: platform, userAgent: agent)
+            let candidate = ExpressCredentials.Session(cookies: wanted, userAgent: agent)
+            let client = ExpressClient(platform: platform, record: candidate, verifying: true,
+                                       signatureProvider: { [signature] in try await signature.generate() })
+            let code = try await client.identity()
+            let verified = ExpressCredentials.Session(cookies: await client.snapshot(), userAgent: agent, revision: UUID())
+            guard showLogin, !Task.isCancelled else { return }
+            try ExpressCredentials.save(verified, platform: platform, replacing: previous)
+            UserDefaults.standard.set(platform.rawValue, forKey: Self.lastPlatform)
             loadedParcels[platform] = nil
             resetResult()
+            identity = code
+            identityAt = Date()
+            nextIdentityRefresh = identityAt?.addingTimeInterval(ExpressRefreshPolicy.interval)
             showLogin = false
-            await refresh()
+            self.webView = nil
+            if platform != .jd { await refresh(parcelsOnly: true) }
         } catch { loginError = error.localizedDescription }
     }
     func refresh(identityOnly: Bool = false, parcelsOnly: Bool = false) async {
         guard !busy else { return }
-        guard connected else { return }
+        guard !showLogin, let record = ExpressCredentials.session(platform), platform.hasCredential(record.cookies) else { return }
         busy = true
         defer { busy = false }
         let requestRevision = revision
@@ -77,7 +110,7 @@ final class ExpressModel {
             parcels = nil
             loadedParcels[platform] = nil
         }
-        let client = ExpressClient(platform: platform, cookies: cookies, signatureProvider: { [signature] in try await signature.generate() })
+        let client = ExpressClient(platform: platform, record: record, signatureProvider: { [signature] in try await signature.generate() })
         if !parcelsOnly {
             identity = ""; identityAt = nil; identityError = ""
             // 失败也限频，不让一秒时钟变成连续重试。
@@ -98,7 +131,6 @@ final class ExpressModel {
         do {
             let result = try await client.parcels()
             guard revision == requestRevision, !Task.isCancelled else { return }
-            try await client.persist()
             guard revision == requestRevision, !Task.isCancelled else { return }
             parcels = result
             loadedParcels[platform] = result
@@ -222,11 +254,12 @@ struct ExpressView: View {
                     if !state.loginError.isEmpty { Text(state.loginError).foregroundStyle(.red).padding() }
                     ExpressLoginView(state: state)
                 }
+                .interactiveDismissDisabled(state.verifying)
                 .navigationTitle(state.platform.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("取消") { state.showLogin = false } }
-                    ToolbarItem(placement: .confirmationAction) { Button("完成登录") { Task { await state.finishLogin() } } }
+                    ToolbarItem(placement: .cancellationAction) { Button("取消") { state.showLogin = false; state.webView = nil }.disabled(state.verifying) }
+                    ToolbarItem(placement: .confirmationAction) { Button(state.verifying ? "验证中…" : "完成登录") { Task { await state.finishLogin() } }.disabled(state.verifying || state.busy) }
                 }
             }
         }

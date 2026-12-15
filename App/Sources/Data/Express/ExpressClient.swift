@@ -15,15 +15,17 @@ actor ExpressClient {
     private let session: URLSession
     private let signatureProvider: @MainActor @Sendable () async throws -> String
     private let userAgent: String
+    private var saved: ExpressCredentials.Session?
 
-    init(platform: ExpressPlatform, cookies: [ExpressCookie], signatureProvider: @escaping @MainActor @Sendable () async throws -> String = { throw ExpressFailure.message("拼多多校验引擎不可用") }) {
+    init(platform: ExpressPlatform, record: ExpressCredentials.Session, verifying: Bool = false, signatureProvider: @escaping @MainActor @Sendable () async throws -> String = { throw ExpressFailure.message("拼多多校验引擎不可用") }) {
         self.platform = platform; self.signatureProvider = signatureProvider
-        self.userAgent = ExpressCredentials.userAgent(platform)
+        self.userAgent = record.userAgent
+        self.saved = verifying ? nil : record
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 35
         config.httpCookieAcceptPolicy = .always
-        for item in cookies where platform.accepts(domain: item.domain) && item.isValid {
+        for item in record.cookies where platform.accepts(domain: item.domain) && item.isValid {
             if let cookie = item.cookie { config.httpCookieStorage?.setCookie(cookie) }
         }
         self.session = URLSession(configuration: config, delegate: ExpressRedirectDelegate(), delegateQueue: nil)
@@ -45,6 +47,11 @@ actor ExpressClient {
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw ExpressFailure.message("平台未返回HTTP响应") }
+        // 即使后续业务解析失败，也保存平台已轮换的完整会话。
+        if let saved, let next = saved.refreshed(snapshot(), for: platform) {
+            try ExpressCredentials.save(next, platform: platform, replacing: saved)
+            self.saved = next
+        }
         guard (200..<300).contains(http.statusCode) else {
             let failure = try? ExpressParser.object(data)
             let code = ExpressParser.text(failure?["error_code"] ?? failure?["errorCode"])
@@ -60,9 +67,8 @@ actor ExpressClient {
     }
 
     private func currentCookies() -> [HTTPCookie] { session.configuration.httpCookieStorage?.cookies ?? [] }
-    func persist() throws {
-        let updated = currentCookies().filter { platform.accepts(domain: $0.domain) }.map(ExpressCookie.init)
-        if !updated.isEmpty { try ExpressCredentials.save(updated, platform: platform) }
+    func snapshot() -> [ExpressCookie] {
+        currentCookies().filter { platform.accepts(domain: $0.domain) }.map(ExpressCookie.init).filter { $0.isValid }
     }
 
     private func mtop(_ api: String, data: [String: Any]) async throws -> [String: Any] {
@@ -130,7 +136,6 @@ actor ExpressClient {
                                         "AppParams": "{\"appid\":\"2410\",\"ticket_type\":\"m\"}", "LOP-DN": "convenient-h5.jd.com"])
         }
         let code = try ExpressParser.identity(object, platform: platform)
-        try persist()
         return code
     }
 

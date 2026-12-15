@@ -4,6 +4,12 @@ import Security
 enum ExpressPlatform: String, CaseIterable, Identifiable, Codable {
     case taobao, pdd, jd, sf
     var id: String { rawValue }
+
+    static func restored(preferred: String?, available: (Self) -> Bool) -> Self {
+        let last = preferred.flatMap(Self.init(rawValue:))
+        if let last, available(last) { return last }
+        return allCases.first(where: available) ?? last ?? .taobao
+    }
     var title: String {
         switch self { case .taobao: return "淘宝／菜鸟"; case .pdd: return "拼多多"; case .jd: return "京东"; case .sf: return "顺丰" }
     }
@@ -99,7 +105,7 @@ enum ExpressRefreshPolicy {
     }
 }
 
-struct ExpressCookie: Codable {
+struct ExpressCookie: Codable, Equatable {
     let name: String
     let value: String
     let domain: String
@@ -122,15 +128,23 @@ struct ExpressCookie: Codable {
 /// 快递登录态独立存入Keychain，不进入JSON备份及诊断日志。
 enum ExpressCredentials {
     private static let service = "com.hitman.tgyou.express"
-    private struct Session: Codable {
+    private static let lock = NSLock()
+    struct Session: Codable, Equatable {
         var cookies: [ExpressCookie]
         var userAgent: String
+        var revision: UUID? = nil
+
+        func refreshed(_ cookies: [ExpressCookie], for platform: ExpressPlatform) -> Session? {
+            let valid = cookies.filter { platform.accepts(domain: $0.domain) && $0.isValid }
+            guard platform.hasCredential(valid), valid != self.cookies else { return nil }
+            return Session(cookies: valid, userAgent: userAgent, revision: UUID())
+        }
     }
     private static func query(_ platform: ExpressPlatform) -> [String: Any] {
         [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: service,
          kSecAttrAccount as String: platform.rawValue]
     }
-    private static func session(_ platform: ExpressPlatform) -> Session? {
+    static func session(_ platform: ExpressPlatform) -> Session? {
         var q = query(platform); q[kSecReturnData as String] = true
         var result: CFTypeRef?
         guard SecItemCopyMatching(q as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
@@ -142,10 +156,12 @@ enum ExpressCredentials {
     static func load(_ platform: ExpressPlatform) -> [ExpressCookie] {
         (session(platform)?.cookies ?? []).filter { platform.accepts(domain: $0.domain) && $0.isValid }
     }
-    static func userAgent(_ platform: ExpressPlatform) -> String { session(platform)?.userAgent ?? "" }
-    static func save(_ cookies: [ExpressCookie], platform: ExpressPlatform, userAgent: String? = nil) throws {
-        let record = Session(cookies: cookies.filter { platform.accepts(domain: $0.domain) && $0.isValid },
-                             userAgent: userAgent ?? self.userAgent(platform))
+    // 仅已验证的新登录可以替换账户。旧请求不能覆盖新会话或恢复已退出账户。
+    static func save(_ record: Session, platform: ExpressPlatform, replacing previous: Session?) throws {
+        lock.lock()
+        defer { lock.unlock() }
+        guard session(platform) == previous else { throw ExpressFailure.message("登录状态已更新，请刷新") }
+        guard platform.hasCredential(record.cookies) else { throw ExpressFailure.message("登录信息不完整，请重新登录") }
         let data = try JSONEncoder().encode(record)
         let q = query(platform)
         var status = SecItemUpdate(q as CFDictionary, [kSecValueData as String: data] as CFDictionary)
@@ -156,7 +172,11 @@ enum ExpressCredentials {
         }
         guard status == errSecSuccess else { throw ExpressFailure.message("无法保存登录态（\(status)）") }
     }
-    static func clear(_ platform: ExpressPlatform) { SecItemDelete(query(platform) as CFDictionary) }
+    static func clear(_ platform: ExpressPlatform) {
+        lock.lock()
+        defer { lock.unlock() }
+        SecItemDelete(query(platform) as CFDictionary)
+    }
 }
 
 struct ExpressParcel: Identifiable, Equatable {

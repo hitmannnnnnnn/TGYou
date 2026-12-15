@@ -2,6 +2,33 @@ import XCTest
 @testable import TGYou
 
 final class ExpressTests: XCTestCase {
+    func testPlatformRestoration() {
+        XCTAssertEqual(ExpressPlatform.restored(preferred: "jd") { _ in true }, .jd)
+        XCTAssertEqual(ExpressPlatform.restored(preferred: "taobao") { $0 == .pdd }, .pdd)
+        XCTAssertEqual(ExpressPlatform.restored(preferred: "sf") { _ in false }, .sf)
+        XCTAssertEqual(ExpressPlatform.restored(preferred: nil) { _ in false }, .taobao)
+    }
+
+    func testSessionRestorationAndRotation() throws {
+        // 合成会话，仅验证本地保存、域隔离与轮换，不代表平台实际登录结果。
+        func cookie(_ name: String, _ value: String, domain: String = ".taobao.com") throws -> ExpressCookie {
+            ExpressCookie(try XCTUnwrap(HTTPCookie(properties: [.name: name, .value: value, .domain: domain, .path: "/", .secure: "TRUE"])))
+        }
+        let initial = try [cookie("cookie2", "first"), cookie("unb", "synthetic")]
+        let session = ExpressCredentials.Session(cookies: initial, userAgent: "synthetic")
+        let data = try JSONEncoder().encode(session)
+        let restored = try JSONDecoder().decode(ExpressCredentials.Session.self, from: data)
+        XCTAssertEqual(restored, session)
+        XCTAssertTrue(ExpressPlatform.taobao.hasCredential(restored.cookies.compactMap { $0.cookie }.map(ExpressCookie.init)))
+        XCTAssertNil(restored.refreshed([initial[0]], for: .taobao))
+        XCTAssertNil(restored.refreshed(initial, for: .taobao))
+        let next = try [cookie("cookie2", "updated"), initial[1], cookie("extra", "ignored", domain: ".jd.com")]
+        let rotated = try XCTUnwrap(restored.refreshed(next, for: .taobao))
+        XCTAssertEqual(rotated.cookies, Array(next.prefix(2)))
+        XCTAssertNotNil(rotated.revision)
+        XCTAssertEqual(rotated.userAgent, restored.userAgent)
+    }
+
     func testIdentityRefreshBoundaryAndInactiveSuppression() {
         // 合成时钟：验证60秒边界、后台停刷及失败重试间隔，不代表平台有效期。
         let start = Date(timeIntervalSince1970: 1_800_000_000)
