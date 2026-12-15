@@ -80,14 +80,6 @@ final class UJingModelsTests: XCTestCase {
 
     // MARK: - 饮水
 
-    func testParseWaterFixCodeFromRealResponse() throws {
-        let code = UJingModels.waterFixCode(try result("ujing_water_fixcode"))
-        XCTAssertEqual(code.disable, 0)
-        XCTAssertTrue(code.enabled)
-        XCTAssertEqual(code.code, "", "该账号尚未设置取水码")
-        XCTAssertEqual(code.displayCode, "未设置")
-    }
-
     func testParseWaterOrdersFromRealResponse() throws {
         let orders = UJingModels.waterOrders(try result("ujing_water_orders"))
 
@@ -173,7 +165,6 @@ final class UJingModelsTests: XCTestCase {
         XCTAssertTrue(UJingModels.showerStores(failed).stores.isEmpty)
         XCTAssertTrue(UJingModels.waterOrders(failed).isEmpty)
         XCTAssertEqual(UJingModels.showerStatus(failed), UJingModels.ShowerStatus())
-        XCTAssertEqual(UJingModels.waterFixCode(failed), UJingModels.WaterFixCode())
     }
 
     // MARK: - 昵称（平台会把手机号塞进 nickName）

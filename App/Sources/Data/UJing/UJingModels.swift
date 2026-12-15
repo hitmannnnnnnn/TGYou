@@ -71,15 +71,6 @@ enum UJingModels {
 
     // MARK: - 饮水
 
-    struct WaterFixCode: Equatable {
-        /// 非 0 表示取水码被停用
-        var disable: Int = 0
-        var code: String = ""
-
-        var enabled: Bool { disable == 0 }
-        var displayCode: String { code.isEmpty ? "未设置" : code }
-    }
-
     struct WaterOrder: Hashable, Identifiable {
         var id: Int64
         var storeName: String
@@ -194,14 +185,6 @@ enum UJingModels {
             )
         }
         return status
-    }
-
-    static func waterFixCode(_ result: UJingAPI.UJingResult) -> WaterFixCode {
-        guard result.ok, let data = result.object else { return WaterFixCode() }
-        return WaterFixCode(
-            disable: int(data["disable"]),
-            code: (data["fixCode"] as? String) ?? ""
-        )
     }
 
     /// 订单列表的 `data` 是**顶层数组**，不是对象。

@@ -187,18 +187,6 @@ enum UJingAPI {
 
     // MARK: - 饮水（只读）
 
-    /// 取水码查询（只读，不改状态）
-    static func waterFixCode(token: String, subjectID: Int) async throws -> UJingResult {
-        // ★ 这条**不能**加 CA/ 前缀：实测
-        //   GET  /api/v1/water/fixCode?...              → 401（路由存在）
-        //   GET  /api/v1/CA/water/fixCode?...           → 404 page not found
-        //   上游这里写的是 h5 = true（即会加 CA/），本身就 404 —— 所以照抄会一直错。
-        try await call(
-            method: "GET", path: "water/fixCode?serviceSubjectId=\(subjectID)",
-            appCode: codeWater, token: token, h5: false
-        )
-    }
-
     /// 饮水订单列表。★ 参数是 page/limit（pageNum/pageSize 会报 2040301）。
     static func waterOrderList(
         token: String, page: Int = 1, limit: Int = 20
@@ -511,30 +499,6 @@ enum UJingAPI {
             appCode: codeWater, token: token,
             body: ["orderId": orderID, "orderType": 0],
             h5: true
-        )
-    }
-
-    /// 设置取水码（4 位/任意长度关键词，上游叫 keyword）。
-    static func waterFixCodeSet(
-        token: String, subjectID: Int, keyword: String
-    ) async throws -> UJingResult {
-        try await call(
-            method: "POST", path: "water/fixCode",
-            appCode: codeWater, token: token,
-            body: ["serviceSubjectId": subjectID, "keyword": keyword],
-            h5: false   // 同 waterFixCode：不走 CA/ 通道
-        )
-    }
-
-    /// 启停取水码。`disable` 1 = 停用，0 = 启用。
-    static func waterFixCodeStatus(
-        token: String, subjectID: Int, disable: Bool
-    ) async throws -> UJingResult {
-        try await call(
-            method: "POST", path: "water/fixCodeStatus",
-            appCode: codeWater, token: token,
-            body: ["serviceSubjectId": subjectID, "disable": disable ? 1 : 0],
-            h5: false   // 同 waterFixCode
         )
     }
 

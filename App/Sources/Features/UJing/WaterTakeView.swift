@@ -42,16 +42,21 @@ struct WaterTakeView: View {
                 Section {
                     Button("取水") { state.confirmTake = true }
                         .frame(maxWidth: .infinity).fontWeight(.semibold).disabled(state.busy)
+                        .confirmationDialog(
+                            "确定下单取水？",
+                            isPresented: $state.confirmTake,
+                            titleVisibility: .visible
+                        ) {
+                            Button("下单取水（按机器计费）") {
+                                Task { await state.takeWater(model: model) }
+                            }
+                            Button("取消", role: .cancel) {}
+                        } message: {
+                            Text("\(state.deviceLabel) · 将从 U净 余额扣费，请确认已放好水杯。")
+                        }
                 }
             }
             Section {
-                DisclosureGroup("取水码") {
-                    LabeledContent("当前取水码", value: state.fixCode.displayCode)
-                    TextField("新的取水码", text: $state.newCode).autocorrectionDisabled()
-                    Button("保存取水码") {
-                        Task { await state.saveFixCode(subjectID: state.account?.serviceSubjectID ?? 0) }
-                    }.disabled(state.busy || state.newCode.trimmingCharacters(in: .whitespaces).isEmpty)
-                }
                 NavigationLink("最近的饮水订单") {
                     WaterHistoryView(state: state)
                 }
@@ -67,18 +72,7 @@ struct WaterTakeView: View {
             }
         }
         .task { state.bind(model: model); await state.reload() }
-        .confirmationDialog(
-            "确定下单取水？",
-            isPresented: $state.confirmTake,
-            titleVisibility: .visible
-        ) {
-            Button("下单取水（按机器计费）") {
-                Task { await state.takeWater(model: model) }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("\(state.deviceLabel) · 将从 U净 余额扣费，请确认已放好水杯。")
-        }
+
     }
 }
 
@@ -120,7 +114,6 @@ final class WaterTakeState: ObservableObject {
     @Published var showScanner = false
     /// 最近的饮水订单（从 U净 主页搬过来）
     @Published var orders: [UJingModels.WaterOrder] = []
-    @Published var newCode: String = ""
     @Published var busy = false
     @Published var stepText = ""
     @Published var statusText = ""
@@ -128,7 +121,6 @@ final class WaterTakeState: ObservableObject {
     @Published var orderID = ""
     @Published var confirmTake = false
     @Published var account: UJingAccount?
-    @Published var fixCode = UJingModels.WaterFixCode()
 
     private var store = UJingStore()
     private var model: AppModel?
@@ -257,24 +249,6 @@ final class WaterTakeState: ObservableObject {
 
     func reload() async {
         guard !busy, let account, account.loggedIn else { return }
-        do {
-            let result = try await UJingAPI.waterFixCode(
-                token: account.token, subjectID: account.serviceSubjectID
-            )
-            fixCode = UJingModels.waterFixCode(result)
-        } catch {
-            // 404 通常表示「还没设置过」，不该渲染成刺眼的失败
-            let text = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            if text.contains("404") {
-                fixCode = UJingModels.WaterFixCode()
-                statusText = ""
-                failed = false
-            } else {
-                statusText = text
-                failed = true
-            }
-        }
-
         await refreshOrders()
         await refreshBalance()
     }
@@ -340,32 +314,6 @@ final class WaterTakeState: ObservableObject {
             await refreshBalance()
         }
         busy = false
-    }
-
-    func saveFixCode(subjectID: Int) async {
-        guard let account, account.loggedIn else { return }
-        let keyword = newCode.trimmingCharacters(in: .whitespaces)
-        guard !keyword.isEmpty else { return }
-        busy = true
-        defer { busy = false }
-        do {
-            let result = try await UJingAPI.waterFixCodeSet(
-                token: account.token, subjectID: subjectID, keyword: keyword
-            )
-            if result.ok {
-                newCode = ""
-                statusText = "取水码已保存"
-                failed = false
-                busy = false
-                await reload()
-            } else {
-                statusText = result.message.isEmpty ? "保存失败（\(result.code)）" : result.message
-                failed = true
-            }
-        } catch {
-            statusText = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
-            failed = true
-        }
     }
 
     static func describe(_ state: UJingModels.WaterOrderState) -> String {
