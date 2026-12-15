@@ -90,7 +90,6 @@ struct FriendsView: View {
             HStack(spacing: 6) {
                 Text(friend.nickname.isEmpty ? friend.account : friend.nickname)
                     .font(.subheadline.weight(.medium))
-                }
                 Spacer()
                 if friend.hasSchedule {
                     Text("\(friend.courses.count) 节")
