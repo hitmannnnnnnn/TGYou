@@ -5,6 +5,8 @@ struct LoginView: View {
 
     @State private var account: String = ""
     @State private var password: String = ""
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var showsPassword = false
     private enum Field { case account, password }
     @FocusState private var focus: Field?
 
@@ -19,6 +21,7 @@ struct LoginView: View {
 
     private func login() {
         guard canLogin else { return }
+        showsPassword = false
         focus = nil
         model.login(account: account, password: password,
                     baseUrl: schoolPresets.first?.baseUrl ?? TGYouDefaults.defaultBaseURL)
@@ -28,16 +31,16 @@ struct LoginView: View {
         ScrollView {
             VStack(spacing: 28) {
                 VStack(spacing: 12) {
-                    Image(systemName: "graduationcap.fill")
-                        .font(.system(size: 34))
-                        .foregroundStyle(.white)
+                    Image("AppIconPreview")
+                        .resizable()
+                        .scaledToFit()
                         .frame(width: 72, height: 72)
-                        .background(Color.indigo.gradient, in: RoundedRectangle(cornerRadius: 20))
+                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
                         .accessibilityHidden(true)
                     Text("TGYou").font(.system(.largeTitle, design: .rounded, weight: .bold))
                 }
                 VStack(alignment: .leading, spacing: 12) {
-                    Text("教务账户").font(.headline)
+                    Text("登录教务系统").font(.headline)
                     VStack(spacing: 0) {
                         HStack(spacing: 14) {
                             Image(systemName: "person").frame(width: 22).foregroundStyle(.secondary)
@@ -53,16 +56,46 @@ struct LoginView: View {
                         Divider().padding(.leading, 36)
                         HStack(spacing: 14) {
                             Image(systemName: "lock").frame(width: 22).foregroundStyle(.secondary)
-                            SecureField("密码", text: $password)
-                                .textContentType(.password)
-                                .focused($focus, equals: .password)
-                                .submitLabel(.go)
-                                .onSubmit { login() }
+                            Group {
+                                if showsPassword {
+                                    TextField("密码", text: $password)
+                                } else {
+                                    SecureField("密码", text: $password)
+                                }
+                            }
+                            .textContentType(.password)
+                            .autocorrectionDisabled()
+                            .textInputAutocapitalization(.never)
+                            .privacySensitive()
+                            .focused($focus, equals: .password)
+                            .submitLabel(.go)
+                            .onSubmit { login() }
+                            Button {
+                                let editing = focus == .password
+                                showsPassword.toggle()
+                                if editing {
+                                    DispatchQueue.main.async { focus = .password }
+                                }
+                            } label: {
+                                Image(systemName: showsPassword ? "eye.slash" : "eye")
+                                    .frame(width: 44, height: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel(showsPassword ? "隐藏密码" : "显示密码")
                         }.frame(minHeight: 56)
                     }
                     .disabled(busy)
                     .padding(.horizontal, 18)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    if let url = URL(string: "https://jwxs.tiangong.edu.cn/forgetPassword/inputLoginID") {
+                        Link("忘记密码", destination: url)
+                            .font(.subheadline)
+                            .frame(minHeight: 44)
+                            .frame(maxWidth: .infinity, alignment: .trailing)
+                            .disabled(busy)
+                    }
                     if case .failed(let message) = model.phase {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(.red)
@@ -86,6 +119,9 @@ struct LoginView: View {
             .frame(maxWidth: .infinity)
         }
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { showsPassword = false }
+        }
         .scrollDismissesKeyboard(.interactively)
     }
 }
