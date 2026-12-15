@@ -30,15 +30,12 @@ struct LoginView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 28) {
-                VStack(spacing: 12) {
-                    Image("AppIconPreview")
-                        .resizable()
-                        .scaledToFit()
-                        .frame(width: 72, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                        .accessibilityHidden(true)
-                    Text("TGYou").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                }
+                Image("AppIconPreview")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 72, height: 72)
+                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                    .accessibilityLabel("TGYou")
                 VStack(alignment: .leading, spacing: 12) {
                     Text("登录教务系统").font(.headline)
                     VStack(spacing: 0) {
