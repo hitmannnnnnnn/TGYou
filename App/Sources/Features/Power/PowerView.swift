@@ -44,8 +44,8 @@ struct PowerView: View {
                         Button("退出并清除本机配置", role: .destructive) { model.signOut() }
                     } label: {
                         Image(systemName: "ellipsis.circle")
-                    }
-                }.disabled(model.isWorking)
+                    }.disabled(model.isWorking)
+                }
             }
         }
     }
