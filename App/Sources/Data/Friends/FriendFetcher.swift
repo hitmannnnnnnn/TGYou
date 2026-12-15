@@ -34,7 +34,6 @@ enum FriendFetcher {
         baseUrl: String,
         account: String,
         password: String,
-        code: String = "",
         nickname: String = "",
         captcha: String = "",
         bridge: PyBridge = .shared,
@@ -87,7 +86,6 @@ enum FriendFetcher {
 
         var friend = Friend(
             id: UUID().uuidString,
-            code: code.trimmingCharacters(in: .whitespaces).uppercased(),
             nickname: nickname.trimmingCharacters(in: .whitespaces),
             baseUrl: baseUrl,
             account: account,

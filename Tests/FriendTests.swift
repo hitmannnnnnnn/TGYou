@@ -1,7 +1,7 @@
 import XCTest
 @testable import TGYou
 
-/// 好友课表：节次解析、课程解析、存储、好友码。
+/// 好友课表：节次解析、课程解析、存储、旧数据兼容。
 final class FriendTests: XCTestCase {
 
     private var directory: URL!
@@ -142,37 +142,19 @@ final class FriendTests: XCTestCase {
         XCTAssertEqual(store.list().first?.id, "f2")
     }
 
-    // MARK: - 好友码
-
-    func testMyCodeIsStable() {
-        let store = FriendsStore(directory: directory)
-        let first = store.myCode()
-        let second = store.myCode()
-        XCTAssertEqual(first, second, "同一个仓库生成后应固定下来")
-        XCTAssertEqual(first.count, FriendsStore.codeLength)
-    }
-
-    func testMakeCodeUsesSafeAlphabet() {
-        for _ in 0..<50 {
-            let code = FriendsStore.makeCode()
-            XCTAssertEqual(code.count, 6)
-            for character in code {
-                XCTAssertTrue(
-                    FriendsStore.alphabet.contains(character),
-                    "字符 \(character) 不在安全字符集里"
-                )
-            }
-            // 这几个字符容易看错，必须排除
-            for banned in ["0", "O", "1", "I", "L"] {
-                XCTAssertFalse(code.contains(banned), "不应出现易混字符 \(banned)")
-            }
-        }
+    func testLegacyFriendKeepsNicknameAndIgnoresRetiredCode() throws {
+        // 合成旧版数据，确认移除字段不影响已有好友。
+        let data = Data(#"{"id":"legacy","nickname":"同学","code":"unused"}"#.utf8)
+        let friend = try JSONDecoder().decode(Friend.self, from: data)
+        XCTAssertEqual(friend.nickname, "同学")
+        let json = try JSONSerialization.jsonObject(with: JSONEncoder().encode(friend)) as? [String: Any]
+        XCTAssertNil(json?["code"])
     }
 
     // MARK: - 模型
 
     func testFriendCodableRoundTrip() throws {
-        var friend = Friend(id: "f1", code: "7K2M9P", nickname: "小王")
+        var friend = Friend(id: "f1", nickname: "小王")
         friend.student = StudentInfo(name: "王五", studentId: "2021002")
         friend.periodTimes = [
             PeriodTime(period: 1, startHour: 8, startMinute: 0, endHour: 8, endMinute: 40)

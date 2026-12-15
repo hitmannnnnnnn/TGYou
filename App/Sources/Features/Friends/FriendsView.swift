@@ -1,38 +1,14 @@
 import SwiftUI
 
-/// 好友课表：列表 + 添加 + 我的好友码。
+/// 好友课表：列表 + 添加。
 struct FriendsView: View {
     @State private var store = FriendsStore()
     @State private var friends: [Friend] = []
     @State private var showingAdd = false
-    @State private var myCode = ""
     @State private var message: String?
 
     var body: some View {
         List {
-            Section {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("我的好友码")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                        Text(myCode)
-                            .font(.title3.monospaced())
-                            .tracking(2)
-                    }
-                    Spacer()
-                    Button {
-                        UIPasteboard.general.string = myCode
-                        message = "已复制好友码"
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                    }
-                    .buttonStyle(.borderless)
-                }
-            } footer: {
-                Text("把码报给同学，方便他记住你是谁。课表能不能看，取决于对方愿不愿意给你教务账号。")
-            }
-
             if let message {
                 Section {
                     Text(message)
@@ -102,7 +78,6 @@ struct FriendsView: View {
 
     private func reload() {
         friends = store.list()
-        myCode = store.myCode()
     }
 
     private func delete(_ friend: Friend) {
@@ -115,13 +90,6 @@ struct FriendsView: View {
             HStack(spacing: 6) {
                 Text(friend.nickname.isEmpty ? friend.account : friend.nickname)
                     .font(.subheadline.weight(.medium))
-                if !friend.code.isEmpty {
-                    Text(friend.code)
-                        .font(.system(size: 9).monospaced())
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 1)
-                        .background(.quaternary, in: Capsule())
-                        .foregroundStyle(.secondary)
                 }
                 Spacer()
                 if friend.hasSchedule {
@@ -151,7 +119,6 @@ struct AddFriendView: View {
     @State private var account = ""
     @State private var password = ""
     @State private var nickname = ""
-    @State private var code = ""
     // 不要写死下标：学校预设从 2 个减到 1 个时，schoolPresets[1] 会越界崩溃。
     // 用 first + 兜底常量，以后加减预设都不会在初始化时炸。
     @State private var baseUrl =
@@ -175,15 +142,12 @@ struct AddFriendView: View {
                             }
                         }
                     }
-                    TextField("对方学号", text: $account)
+                    TextField("备注名（可留空）", text: $nickname)
+                    TextField("学号", text: $account)
                         .keyboardType(.asciiCapable)
                         .autocorrectionDisabled()
                         .textInputAutocapitalization(.never)
-                    SecureField("对方密码", text: $password)
-                    TextField("备注名（可留空）", text: $nickname)
-                    TextField("好友码（可留空）", text: $code)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.characters)
+                    SecureField("密码", text: $password)
                 } footer: {
                     Text("密码会加密后存在本机，仅用于以后重新抓课表。用对方账号登录会顶掉你自己的会话，下次同步自己课表要重新输验证码。")
                 }
@@ -273,13 +237,12 @@ struct AddFriendView: View {
         let acc = account
         let pwd = password
         let nick = nickname
-        let friendCode = code
 
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 let friend = try FriendFetcher.fetch(
                     baseUrl: base, account: acc, password: pwd,
-                    code: friendCode, nickname: nick, captcha: captcha
+                    nickname: nick, captcha: captcha
                 )
                 DispatchQueue.main.async {
                     working = false
