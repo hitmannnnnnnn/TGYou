@@ -44,9 +44,10 @@ final class ScheduleRepository: @unchecked Sendable {
     func sync(
         requested: TermSpec? = nil,
         captcha: String? = nil,
+        loginSettings: AppSettings? = nil,
         onLog: (String) -> Void = { _ in }
     ) -> SyncOutcome {
-        let s = settings.current
+        let s = loginSettings ?? settings.current
         guard !s.account.trimmingCharacters(in: .whitespaces).isEmpty else {
             return .failure("尚未绑定账号")
         }

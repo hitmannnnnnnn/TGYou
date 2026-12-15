@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import WidgetKit
+import UIKit
 
 /// 全局状态：设置、课表缓存、同步流程。
 ///
@@ -172,7 +173,17 @@ final class AppModel {
         setWeek(week + delta)
     }
 
-    /// 登录并同步。captcha 为空时若教务需要验证码，会走 .needsCaptcha 分支。
+    // 首次登录通过前不修改持久化账户，避免取消或重启后绕过验证。
+    private var pendingLogin: AppSettings?
+    private(set) var loadingCaptcha = false
+
+    func cancelCaptcha() {
+        pendingLogin = nil
+        captchaImage = nil
+        captchaText = ""
+        isCaptchaPresented = false
+    }
+
     func login(account: String, password: String, baseUrl: String) {
         let trimmedAccount = account.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedAccount.isEmpty, !password.isEmpty else {
@@ -188,14 +199,14 @@ final class AppModel {
             return
         }
 
-        settingsStore.update { settings in
-            settings.account = trimmedAccount
-            settings.passwordEnc = encrypted
-            settings.baseUrl = baseUrl
-            settings.rememberPassword = true
-        }
-        settings = settingsStore.current
-        startSync(captcha: nil)
+        var draft = settings
+        draft.account = trimmedAccount
+        draft.passwordEnc = encrypted
+        draft.baseUrl = baseUrl
+        draft.rememberPassword = true
+        pendingLogin = draft
+        phase = .idle
+        prepareCaptcha(reset: true)
     }
 
     /// 重新登录：用已保存的账号与密码重新走一遍同步。
@@ -228,23 +239,14 @@ final class AppModel {
     /// 带验证码重试
     func submitCaptcha() {
         let code = captchaText.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !code.isEmpty else { return }
+        guard !loadingCaptcha, captchaImage != nil, !code.isEmpty else { return }
         isCaptchaPresented = false
         captchaText = ""
         startSync(captcha: code)
     }
 
     func refreshCaptcha() {
-        let baseUrl = settings.baseUrl
-        let repo = repository
-        DispatchQueue.global(qos: .userInitiated).async {
-            repo.resetCaptcha(baseUrl: baseUrl)
-            let image = repo.fetchCaptcha(baseUrl: baseUrl)
-            DispatchQueue.main.async { [weak self] in
-                self?.captchaImage = image
-                self?.captchaText = ""
-            }
-        }
+        prepareCaptcha(reset: true)
     }
 
     func startSync(captcha: String?) {
@@ -253,6 +255,7 @@ final class AppModel {
         logLines = []
         let repo = repository
 
+        let draft = pendingLogin
         let logger: (String) -> Void = { line in
             DispatchQueue.main.async { [weak self] in
                 self?.logLines.append(line)
@@ -261,7 +264,7 @@ final class AppModel {
         }
 
         DispatchQueue.global(qos: .userInitiated).async {
-            let outcome = repo.sync(captcha: captcha, onLog: logger)
+            let outcome = repo.sync(captcha: captcha, loginSettings: draft, onLog: logger)
             DispatchQueue.main.async { [weak self] in
                 self?.apply(outcome)
             }
@@ -377,6 +380,15 @@ final class AppModel {
     func apply(_ outcome: ScheduleRepository.SyncOutcome) {
         switch outcome {
         case .success(let schedule):
+            if let draft = pendingLogin {
+                settingsStore.update {
+                    $0.account = draft.account
+                    $0.passwordEnc = draft.passwordEnc
+                    $0.baseUrl = draft.baseUrl
+                    $0.rememberPassword = true
+                }
+                pendingLogin = nil
+            }
             self.schedule = schedule
             self.settings = settingsStore.current
             self.week = EffectiveCourses.currentWeek(self.settings)
@@ -386,6 +398,7 @@ final class AppModel {
             Task { await self.rescheduleReminders() }
 
         case .failure(let message):
+            pendingLogin = nil
             self.phase = .failed(message)
 
         case .needsCaptcha:
@@ -395,17 +408,23 @@ final class AppModel {
     }
 
     private func prepareCaptcha(reset: Bool = false) {
-        let baseUrl = settings.baseUrl
+        guard !loadingCaptcha else { return }
+        loadingCaptcha = true
+        captchaText = ""
+        captchaImage = nil
+        isCaptchaPresented = true
+        let baseUrl = pendingLogin?.baseUrl ?? settings.baseUrl
         let repo = repository
         DispatchQueue.global(qos: .userInitiated).async {
             if reset { repo.resetCaptcha(baseUrl: baseUrl) }
             let image = repo.fetchCaptcha(baseUrl: baseUrl)
             DispatchQueue.main.async { [weak self] in
                 guard let self else { return }
+                self.loadingCaptcha = false
+                guard self.isCaptchaPresented else { return }
                 if reset { self.phase = .idle }
-                self.captchaImage = image
+                self.captchaImage = image.flatMap { UIImage(data: $0) == nil ? nil : $0 }
                 self.captchaText = ""
-                self.isCaptchaPresented = true
             }
         }
     }

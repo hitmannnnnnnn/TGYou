@@ -49,7 +49,7 @@ struct RootView: View {
 /// 验证码输入。教务系统的验证码与会话绑定，「换一张」必须同时重置 Python 侧会话。
 struct CaptchaSheet: View {
     @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
+    @FocusState private var focused: Bool
 
     var body: some View {
         @Bindable var model = model
@@ -69,12 +69,17 @@ struct CaptchaSheet: View {
                             .background(.quaternary, in: RoundedRectangle(cornerRadius: 8))
                     }
                     .buttonStyle(.plain)
-                } else {
+                } else if model.loadingCaptcha {
                     ProgressView("获取验证码…")
                         .frame(height: 72)
+                } else {
+                    Text("获取失败，请点换一张重试").foregroundStyle(.secondary)
                 }
 
                 TextField("请输入验证码", text: $model.captchaText)
+                    .focused($focused)
+                    .onAppear { focused = true }
+                    .onSubmit { model.submitCaptcha() }
                     .textFieldStyle(.roundedBorder)
                     .textInputAutocapitalization(.never)
                     .autocorrectionDisabled()
@@ -90,15 +95,10 @@ struct CaptchaSheet: View {
 
                     Button("确定") {
                         model.submitCaptcha()
-                        dismiss()
                     }
                     .buttonStyle(.borderedProminent)
-                    .disabled(model.captchaText.trimmingCharacters(in: .whitespaces).isEmpty)
+                    .disabled(model.captchaImage == nil || model.captchaText.trimmingCharacters(in: .whitespaces).isEmpty)
                 }
-
-                Text("点图片也可以换一张")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
 
                 Spacer()
             }
@@ -108,10 +108,11 @@ struct CaptchaSheet: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("取消") { dismiss() }
+                    Button("取消") { model.cancelCaptcha() }.disabled(model.loadingCaptcha)
                 }
             }
         }
-        .presentationDetents([.medium])
+        .interactiveDismissDisabled()
+        .presentationDetents([.medium, .large])
     }
 }

@@ -5,74 +5,88 @@ struct LoginView: View {
 
     @State private var account: String = ""
     @State private var password: String = ""
-    @State private var baseUrl: String =
-        schoolPresets.first?.baseUrl ?? TGYouDefaults.defaultBaseURL
+    private enum Field { case account, password }
+    @FocusState private var focus: Field?
 
-    private var isSyncing: Bool {
+    private var busy: Bool {
         if case .syncing = model.phase { return true }
-        return false
+        return model.isCaptchaPresented
+    }
+
+    private var canLogin: Bool {
+        !busy && !account.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
+    }
+
+    private func login() {
+        guard canLogin else { return }
+        focus = nil
+        model.login(account: account, password: password,
+                    baseUrl: schoolPresets.first?.baseUrl ?? TGYouDefaults.defaultBaseURL)
     }
 
     var body: some View {
-        NavigationStack {
-            Form {
-                Section {
-                    TextField("学号", text: $account)
-                        .textContentType(.username)
-                        .keyboardType(.asciiCapable)
-                        .autocorrectionDisabled()
-                        .textInputAutocapitalization(.never)
-                    SecureField("密码", text: $password)
-                        .textContentType(.password)
-                } header: {
-                    Text("教务账户")
-                } footer: {
-                    Text("账号密码只保存在本机，用 Keychain 保护的密钥加密；不上传任何服务器。")
+        ScrollView {
+            VStack(spacing: 28) {
+                VStack(spacing: 12) {
+                    Image(systemName: "graduationcap.fill")
+                        .font(.system(size: 34))
+                        .foregroundStyle(.white)
+                        .frame(width: 72, height: 72)
+                        .background(Color.indigo.gradient, in: RoundedRectangle(cornerRadius: 20))
+                        .accessibilityHidden(true)
+                    Text("TGYou").font(.system(.largeTitle, design: .rounded, weight: .bold))
                 }
-
-                Section("教务系统") {
-                    Picker("学校", selection: $baseUrl) {
-                        ForEach(schoolPresets) { preset in
-                            Text(preset.name).tag(preset.baseUrl)
-                        }
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("教务账户").font(.headline)
+                    VStack(spacing: 0) {
+                        HStack(spacing: 14) {
+                            Image(systemName: "person").frame(width: 22).foregroundStyle(.secondary)
+                            TextField("学号", text: $account)
+                                .textContentType(.username)
+                                .keyboardType(.asciiCapable)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                                .focused($focus, equals: .account)
+                                .submitLabel(.next)
+                                .onSubmit { focus = .password }
+                        }.frame(minHeight: 56)
+                        Divider().padding(.leading, 36)
+                        HStack(spacing: 14) {
+                            Image(systemName: "lock").frame(width: 22).foregroundStyle(.secondary)
+                            SecureField("密码", text: $password)
+                                .textContentType(.password)
+                                .focused($focus, equals: .password)
+                                .submitLabel(.go)
+                                .onSubmit { login() }
+                        }.frame(minHeight: 56)
                     }
-                    if let preset = schoolPresets.first(where: { $0.baseUrl == baseUrl }) {
-                        LabeledContent("入口", value: preset.short).font(.footnote)
-                        Text(preset.note)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                if case .failed(let message) = model.phase {
-                    Section {
+                    .disabled(busy)
+                    .padding(.horizontal, 18)
+                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    if case .failed(let message) = model.phase {
                         Label(message, systemImage: "exclamationmark.triangle")
-                            .foregroundStyle(.red)
-                            .font(.footnote)
+                            .font(.footnote).foregroundStyle(.red)
                     }
                 }
-
-                Section {
-                    Button {
-                        model.login(account: account, password: password, baseUrl: baseUrl)
-                    } label: {
-                        HStack {
-                            Spacer()
-                            if isSyncing {
-                                ProgressView()
-                                    .padding(.trailing, 6)
-                            }
-                            Text(isSyncing ? "同步中…" : "登录并同步课表")
-                                .fontWeight(.semibold)
-                            Spacer()
-                        }
+                Button(action: login) {
+                    HStack {
+                        if busy { ProgressView().tint(.white) }
+                        Text("登录").font(.headline)
                     }
-                    .disabled(isSyncing || account.isEmpty || password.isEmpty)
+                    .frame(maxWidth: .infinity, minHeight: 40)
                 }
+                .buttonStyle(.borderedProminent)
+                .buttonBorderShape(.roundedRectangle(radius: 16))
+                .tint(.indigo)
+                .disabled(!canLogin)
             }
-            .navigationTitle("TGYou")
-            .scrollDismissesKeyboard(.interactively)
+            .frame(maxWidth: 430)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 48)
+            .frame(maxWidth: .infinity)
         }
+        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .scrollDismissesKeyboard(.interactively)
     }
 }
 
