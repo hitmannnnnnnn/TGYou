@@ -66,7 +66,7 @@ enum PowerTrend {
     /// 落一条新读数，返回新的历史数组。
     ///
     /// 规则（与上游一致 + 一点收敛）：
-    /// - 同一天只留最后一条（一天刷十次不留十个点，否则曲线全挤在一天）
+    /// - 同一小时只留最后一条，跨小时保留独立读数
     /// - 只保留最近 `retentionDays` 天
     /// - 按时间升序返回
     static func record(
@@ -78,13 +78,38 @@ enum PowerTrend {
     ) -> [PowerPoint] {
         guard at > 0, kwh.isFinite, !deviceCode.isEmpty else { return existing }
         let day = calendar.startOfDay(for: date(at))
-        var list = existing.filter { !($0.deviceCode == deviceCode && calendar.isDate(date($0.at), inSameDayAs: day)) }
+        var list = existing.filter { !($0.deviceCode == deviceCode && calendar.isDate(date($0.at), equalTo: date(at), toGranularity: .hour)) }
         list.append(PowerPoint(at: at, kwh: kwh, deviceCode: deviceCode))
         let floor = calendar.date(byAdding: .day, value: -retentionDays, to: day) ?? day
         let floorMillis = millis(floor)
         return list
             .filter { $0.at >= floorMillis }
             .sorted { $0.at < $1.at }
+    }
+
+    struct IntervalUsage: Identifiable {
+        let id: Int64
+        let rate: Double
+        let segment: Int
+    }
+
+    // 按真实采样间隔折算。充值、过短间隔和长时间缺测都断开，避免人为尖峰。
+    static func hourly(_ points: [PowerPoint], deviceCode: String, now: Date = Date()) -> [IntervalUsage] {
+        guard !deviceCode.isEmpty else { return [] }
+        let end = millis(now)
+        let list = points.filter { $0.deviceCode == deviceCode && $0.at <= end && $0.kwh.isFinite }
+            .sorted { $0.at < $1.at }
+        var result = [IntervalUsage]()
+        var segment = 0
+        for (a, b) in zip(list, list.dropFirst()) where b.at > end - 86_400_000 {
+            let hours = Double(b.at - a.at) / 3_600_000
+            guard hours >= 0.5, hours <= 1.5, a.kwh >= b.kwh else {
+                segment += 1
+                continue
+            }
+            result.append(IntervalUsage(id: b.at, rate: (a.kwh - b.kwh) / hours, segment: segment))
+        }
+        return result
     }
 
     // MARK: - 每日用电

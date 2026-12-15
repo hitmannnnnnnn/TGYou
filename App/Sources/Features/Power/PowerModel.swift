@@ -223,6 +223,12 @@ final class PowerModel {
                 floor: floor, room: room
             )
             let now = Int64(Date().timeIntervalSince1970 * 1000)
+            let current = self.store.load()
+            guard !Task.isCancelled, current.bound, current.campusId == campus, current.buildingId == building,
+                  current.floorId == floor, current.roomId == room, current.account == self.config.account else {
+                self.phase = .idle
+                return
+            }
             self.config = self.store.update {
                 $0.battery = meter.battery
                 $0.deviceName = meter.deviceName

@@ -9,6 +9,8 @@ struct PowerView: View {
     @State private var model = PowerModel()
     @State private var account: String = ""
     @State private var password: String = ""
+    @State private var hourly = true
+    @Environment(\.scenePhase) private var scenePhase
     @State private var paymentLaunchFailed = false
 
     var body: some View {
@@ -21,9 +23,9 @@ struct PowerView: View {
                 bindingView
             }
         }
-        .task { await model.refreshIfDue() }
+        .task(id: scenePhase) { if scenePhase == .active { await model.refreshIfDue() } }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
-            Task { await model.refreshIfDue() }
+            if scenePhase == .active { Task { await model.refreshIfDue() } }
         }
         .alert("无法打开企业微信", isPresented: $paymentLaunchFailed) {
             Button("好", role: .cancel) {}
@@ -43,7 +45,7 @@ struct PowerView: View {
                     } label: {
                         Image(systemName: "ellipsis.circle")
                     }
-                }
+                }.disabled(model.isWorking)
             }
         }
     }
@@ -205,18 +207,20 @@ struct PowerView: View {
                 }
             }
 
-            Section {
-                Button {
-                    UIApplication.shared.open(WeComPaymentLink.launchURL) { accepted in
-                        // 系统接收唤起请求不代表已经到达缴费页，更不代表付款成功。
-                        if !accepted { paymentLaunchFailed = true }
-                    }
-                } label: {
-                    Label("缴费（企业微信）", systemImage: "arrow.up.forward.app")
-                }
-            }
-
             trendSection
+
+            Section {
+                Button { launch(WeComPaymentLink.launchURL) } label: {
+                    Label("电费缴纳", systemImage: "bolt.circle")
+                }
+                Button { launch(WeComPaymentLink.hallURL) } label: {
+                    Label("打开学校缴费大厅", systemImage: "arrow.up.forward.app")
+                }
+            } header: {
+                Text("企业微信缴费")
+            } footer: {
+                Text("若直达页白屏或要求登录，请先在企业微信切换到天津工业大学，再从缴费大厅选择宿舍电费。")
+            }
 
             if let error = model.errorText {
                 Section {
@@ -242,31 +246,55 @@ struct PowerView: View {
         }
     }
 
-    // MARK: - 每日用电
+    private func launch(_ url: URL) {
+        UIApplication.shared.open(url) { accepted in
+            if !accepted { paymentLaunchFailed = true }
+        }
+    }
 
-    /// 学校接口只给「此刻余额」，没有按天的账单。
-    /// 所以这张图是本机每次读表攒出来的：相邻两条读数相减 = 这段时间用了多少。
-    /// 数据不足时明确说「攒够两天」，不画假曲线。
     @ViewBuilder
     private var trendSection: some View {
+        let points = PowerTrend.hourly(model.history, deviceCode: model.config.deviceCode)
         Section {
-            if model.dailyUsage.isEmpty {
-                Text("平台只给「此刻余额」，没有每日账单。本机每次刷新记一条读数，攒够两天就能算出每天用了多少度。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
+            Picker("时间范围", selection: $hourly) {
+                Text("近 24 小时").tag(true)
+                Text("近 14 天").tag(false)
+            }.pickerStyle(.segmented)
+            if hourly {
+                if points.isEmpty {
+                    Text("取得两次相隔约一小时的读数后显示用电趋势。")
+                        .font(.footnote).foregroundStyle(.secondary)
+                } else {
+                    Chart(points) { item in
+                        LineMark(x: .value("时间", Date(timeIntervalSince1970: Double(item.id) / 1000)),
+                                 y: .value("度/小时", item.rate),
+                                 series: .value("区间", item.segment))
+                            .symbol(.circle)
+                    }
+                    .chartXScale(domain: Date().addingTimeInterval(-86400)...Date())
+                    .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) {
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.hour().minute())
+                    } }
+                    .chartYScale(domain: .automatic(includesZero: true))
+                    .frame(height: 170)
+                    if let last = points.last {
+                        LabeledContent("最近时段平均", value: "\(PowerTrend.kwhText(last.rate)) 度/小时")
+                    }
+                }
+            } else if model.dailyUsage.isEmpty {
+                Text("暂无可计算的每日用电记录。").foregroundStyle(.secondary)
             } else {
                 Chart(Array(model.dailyUsage.suffix(14))) { item in
-                    BarMark(
-                        x: .value("日期", Date(timeIntervalSince1970: Double(item.dayStart) / 1000)),
-                        y: .value("用电", item.kwh)
-                    )
-                    .foregroundStyle(Color.accentColor)
-                    .cornerRadius(2)
+                    LineMark(x: .value("日期", Date(timeIntervalSince1970: Double(item.dayStart) / 1000)),
+                             y: .value("度", item.kwh))
+                        .symbol(.circle)
                 }
                 .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
-                .frame(height: 150)
-                .padding(.vertical, 4)
+                .frame(height: 170)
+            }
 
+            if !model.dailyUsage.isEmpty {
                 if let average = model.averageDaily {
                     LabeledContent("近 7 天日均", value: "\(PowerTrend.kwhText(average)) 度/天")
                 }
@@ -279,13 +307,9 @@ struct PowerView: View {
                 )
             }
         } header: {
-            Text("每日用电")
+            Text("用电趋势")
         } footer: {
-            if model.history.isEmpty {
-                Text("还没有读数记录。点下面的「刷新读数」记下第一条。")
-            } else {
-                Text("共 \(model.history.count) 条读数，最多保留 30 天。余额往上跳的那天算充值，不计入用电。")
-            }
+            Text("每小时尝试自动读表，后台更新由系统安排。按剩余电量变化估算，余额上涨不计入用电。")
         }
     }
 

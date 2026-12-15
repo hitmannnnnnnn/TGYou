@@ -2,6 +2,12 @@ import XCTest
 @testable import TGYou
 
 final class WeComPaymentLinkTests: XCTestCase {
+    func testPaymentHall() throws {
+        let url = try XCTUnwrap(URLComponents(url: WeComPaymentLink.hallURL, resolvingAgainstBaseURL: false))
+        XCTAssertEqual(url.queryItems?.first?.value, "http://wxykt.tiangong.edu.cn/charge-app/#/home")
+        XCTAssertEqual(url.queryItems?.count, 1)
+    }
+
     func testTargetFragmentSurvivesNestedURL() throws {
         let launch = try XCTUnwrap(URLComponents(url: WeComPaymentLink.launchURL, resolvingAgainstBaseURL: false))
         XCTAssertEqual(launch.scheme, "wxwork")

@@ -47,16 +47,31 @@ final class PowerTrendTests: XCTestCase {
 
     // MARK: - 记录
 
-    func testRecordKeepsOnlyLastReadingOfTheSameDay() {
+    func testRecordKeepsOnlyLastReadingOfTheSameHour() {
         let first = PowerTrend.record(
             [], kwh: 50, at: millis("2026-12-01 08:00"), deviceCode: "DEV-1", calendar: calendar
         )
         let second = PowerTrend.record(
-            first, kwh: 49.5, at: millis("2026-12-01 20:00"), deviceCode: "DEV-1", calendar: calendar
+            first, kwh: 49.5, at: millis("2026-12-01 08:45"), deviceCode: "DEV-1", calendar: calendar
         )
         XCTAssertEqual(second.count, 1)
         XCTAssertEqual(second.first?.kwh, 49.5)
-        XCTAssertEqual(second.first?.at, millis("2026-12-01 20:00"))
+        XCTAssertEqual(second.first?.at, millis("2026-12-01 08:45"))
+    }
+
+    func testHourlyUsageBreaksAtRechargeAndGaps() {
+        // 合成读数，含充值、漏采和另一台设备。
+        let first = point("2026-12-01 08:00", 50)
+        let stored = PowerTrend.record([first], kwh: 49, at: millis("2026-12-01 09:00"), deviceCode: "DEV-1", calendar: calendar)
+        XCTAssertEqual(stored.count, 2)
+        let points = stored + [point("2026-12-01 10:00", 100), point("2026-12-01 11:00", 100),
+                               point("2026-12-01 13:00", 90), point("2026-12-01 13:30", 89),
+                               point("2026-12-01 10:45", 1, device: "DEV-2")]
+        let now = Date(timeIntervalSince1970: Double(millis("2026-12-01 14:00")) / 1000)
+        let result = PowerTrend.hourly(points, deviceCode: "DEV-1", now: now)
+        XCTAssertEqual(result.map(\.rate), [1, 0, 2])
+        XCTAssertEqual(result.map(\.segment), [0, 1, 2])
+        XCTAssertTrue(PowerTrend.hourly(points, deviceCode: "DEV-1", now: now.addingTimeInterval(86400)).isEmpty)
     }
 
     func testRecordSortsAscendingAndKeepsOtherDevices() {
