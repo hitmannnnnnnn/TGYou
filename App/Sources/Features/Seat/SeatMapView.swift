@@ -13,7 +13,7 @@ struct SeatMapView: View {
     @State private var loading = true
     @State private var note = ""
 
-    private let columns = 8
+    private let columns = 6
 
     var body: some View {
         NavigationStack {
@@ -43,8 +43,9 @@ struct SeatMapView: View {
                                     if !seat.occupied { onPick(seat.number) }
                                 } label: {
                                     Text(seat.number)
-                                        .font(.system(size: 11, weight: .medium).monospacedDigit())
-                                        .frame(maxWidth: .infinity, minHeight: 30)
+                                        .font(.system(size: 15, weight: .semibold).monospacedDigit())
+                                        .lineLimit(1).minimumScaleFactor(0.7)
+                                        .frame(maxWidth: .infinity, minHeight: 46)
                                         .background(
                                             seat.occupied
                                                 ? Color.secondary.opacity(0.20)
