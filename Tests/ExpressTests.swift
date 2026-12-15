@@ -2,6 +2,21 @@ import XCTest
 @testable import TGYou
 
 final class ExpressTests: XCTestCase {
+    func testPddOfficialQRScope() {
+        let pdd = ExpressPlatform.pdd
+        XCTAssertTrue(pdd.canOpenOfficialQR(at: pdd.loginURL))
+        XCTAssertTrue(pdd.startsWithFreshLogin)
+        for other in ExpressPlatform.allCases where other != .pdd {
+            XCTAssertFalse(other.canOpenOfficialQR(at: pdd.loginURL))
+            XCTAssertFalse(other.startsWithFreshLogin)
+        }
+        // 合成地址，确保只在拼多多官方登录页切换登录方式。
+        for url in ["http://mobile.yangkeduo.com/login.html", "https://mobile.yangkeduo.com.example.org/login.html",
+                    "https://mobile.yangkeduo.com:444/login.html", "https://mobile.yangkeduo.com/orders.html"] {
+            XCTAssertFalse(pdd.canOpenOfficialQR(at: URL(string: url)))
+        }
+    }
+
     func testPlatformRestoration() {
         XCTAssertEqual(ExpressPlatform.restored(preferred: "jd") { _ in true }, .jd)
         XCTAssertEqual(ExpressPlatform.restored(preferred: "taobao") { $0 == .pdd }, .pdd)

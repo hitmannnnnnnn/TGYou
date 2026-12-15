@@ -24,6 +24,14 @@ enum ExpressPlatform: String, CaseIterable, Identifiable, Codable {
         case .sf: return URL(string: "https://mcs-mimp-web.sf-express.com/login")!
         }
     }
+    var startsWithFreshLogin: Bool { self == .pdd }
+
+    func canOpenOfficialQR(at url: URL?) -> Bool {
+        guard self == .pdd, let url else { return false }
+        return url.scheme == "https" && url.host == loginURL.host && url.path == loginURL.path
+            && url.user == nil && url.password == nil && (url.port == nil || url.port == 443)
+    }
+
     func accepts(domain: String) -> Bool {
         let host = domain.trimmingCharacters(in: CharacterSet(charactersIn: ".")).lowercased()
         let roots: [String]

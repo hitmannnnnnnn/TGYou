@@ -56,6 +56,7 @@ final class ExpressModel {
         await refresh(identityOnly: true)
     }
     func prepareLogin() {
+        webView = nil
         loginError = ""; showLogin = true
     }
     func finishLogin() async {
@@ -176,7 +177,7 @@ struct ExpressView: View {
                 }
             }
             if !state.connected {
-                Section { Button("登录\(state.platform.title)") { state.prepareLogin() } }
+                Section { Button(state.platform == .pdd ? "拼多多扫码授权" : "登录\(state.platform.title)") { state.prepareLogin() } }
             } else {
                 Section("身份码") {
                     if ExpressRefreshPolicy.isFresh(state.identityAt, now: now), !state.identity.isEmpty {
@@ -220,7 +221,7 @@ struct ExpressView: View {
                 }
                 Section {
                     Button("刷新") { Task { await state.refresh() } }.disabled(state.busy)
-                    Button("重新登录") { state.prepareLogin() }.disabled(state.busy)
+                    Button(state.platform == .pdd ? "重新扫码授权" : "重新登录") { state.prepareLogin() }.disabled(state.busy)
                     Button("退出登录", role: .destructive) { state.logout() }.disabled(state.busy)
                 }
             }
@@ -248,18 +249,28 @@ struct ExpressView: View {
         .fullScreenCover(isPresented: $enlarged) {
             ExpressEnlargedCodeView(state: state)
         }
-        .sheet(isPresented: $state.showLogin) {
+        .sheet(isPresented: $state.showLogin, onDismiss: { state.webView = nil }) {
             NavigationStack {
                 VStack(spacing: 0) {
+                    if state.platform == .pdd {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("用拼多多 App 扫码，确认后点「完成授权」。同机可尝试截图后从扫一扫的相册中选择，请勿分享二维码。")
+                            Text("若未显示二维码，请在官方页选「扫码登录」。短信登录可能使原设备下线。")
+                                .foregroundStyle(.secondary)
+                        }
+                        .font(.footnote)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding()
+                    }
                     if !state.loginError.isEmpty { Text(state.loginError).foregroundStyle(.red).padding() }
                     ExpressLoginView(state: state)
                 }
                 .interactiveDismissDisabled(state.verifying)
-                .navigationTitle(state.platform.title)
+                .navigationTitle(state.platform == .pdd ? "拼多多扫码授权" : state.platform.title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) { Button("取消") { state.showLogin = false; state.webView = nil }.disabled(state.verifying) }
-                    ToolbarItem(placement: .confirmationAction) { Button(state.verifying ? "验证中…" : "完成登录") { Task { await state.finishLogin() } }.disabled(state.verifying || state.busy) }
+                    ToolbarItem(placement: .confirmationAction) { Button(state.verifying ? "验证中…" : (state.platform == .pdd ? "完成授权" : "完成登录")) { Task { await state.finishLogin() } }.disabled(state.verifying || state.busy) }
                 }
             }
         }
@@ -345,24 +356,58 @@ private struct ExpressLoginView: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView {
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .nonPersistent()
+        let platform = state.platform
+        if platform == .pdd { config.defaultWebpagePreferences.preferredContentMode = .desktop }
         let view = WKWebView(frame: .zero, configuration: config)
         view.navigationDelegate = context.coordinator
         view.uiDelegate = context.coordinator
         view.allowsBackForwardNavigationGestures = true
         state.webView = view
         Task { @MainActor in
-            for item in state.cookies { if let cookie = item.cookie { await config.websiteDataStore.httpCookieStore.setCookie(cookie) } }
-            view.load(URLRequest(url: state.platform.loginURL))
+            // 重新授权时不能把旧拼多多会话当成本次扫码结果。
+            if !platform.startsWithFreshLogin {
+                for item in state.cookies {
+                    if let cookie = item.cookie { await config.websiteDataStore.httpCookieStore.setCookie(cookie) }
+                }
+            }
+            guard state.webView === view, state.showLogin else { return }
+            view.load(URLRequest(url: platform.loginURL))
         }
         return view
     }
     func updateUIView(_ uiView: WKWebView, context: Context) {}
     static func dismantleUIView(_ uiView: WKWebView, coordinator: Coordinator) {
+        uiView.stopLoading()
         uiView.navigationDelegate = nil; uiView.uiDelegate = nil
     }
     final class Coordinator: NSObject, WKNavigationDelegate, WKUIDelegate {
         weak var state: ExpressModel?
         init(_ state: ExpressModel) { self.state = state }
+        private var requestedQR = false
+
+        func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
+            guard !requestedQR, let state, state.webView === webView,
+                  state.platform.canOpenOfficialQR(at: webView.url) else { return }
+            requestedQR = true
+            // 仅切换官方页面的登录方式。二维码、扫码状态和确认均由原页面处理。
+            let script = """
+            (() => {
+                let attempts = 0;
+                function selectQR() {
+                    if (location.origin !== 'https://mobile.yangkeduo.com' ||
+                        location.pathname !== '/login.html') return;
+                    const entry = Array.from(document.querySelectorAll('a,button,span,div,p,li,label'))
+                        .reverse().find(el => el.innerText?.trim() === '扫码登录' &&
+                            el.getClientRects().length && getComputedStyle(el).visibility === 'visible');
+                    if (entry) { entry.click(); return; }
+                    if (++attempts < 20) setTimeout(selectQR, 250);
+                }
+                selectQR();
+            })();
+            """
+            webView.evaluateJavaScript(script, in: nil, in: .defaultClient) { _ in }
+        }
+
         func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
             if (error as NSError).code != NSURLErrorCancelled { state?.loginError = "官方页面加载失败：\(error.localizedDescription)" }
         }
