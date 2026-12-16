@@ -35,6 +35,13 @@ jobs:
         env:
           CLASSROOM_CATALOG_KEY: ${{ secrets.CLASSROOM_CATALOG_KEY }}
         run: ./scripts/classroom-catalog.ps1
+      - name: 配置电费服务
+        if: github.event_name != 'pull_request'
+        env:
+          POWER_CLIENT_BASIC: ${{ secrets.POWER_CLIENT_BASIC }}
+        run: |
+          test -n "$POWER_CLIENT_BASIC"
+          printf '%s' "$POWER_CLIENT_BASIC" > App/Resources/PowerClient.txt
 
       - name: Toolchain info
         run: |

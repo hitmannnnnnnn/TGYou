@@ -14,9 +14,12 @@ import Foundation
 enum PowerAPI {
 
     static let baseURL = URL(string: "http://wxykt.tiangong.edu.cn")!
-    /// 客户端凭据（上游硬编码在 Kotlin 里的同一个串）
-    static let clientCredential =
-        "Basic REDACTED"
+    private static var clientCredential: String {
+        guard let url = Bundle.main.url(forResource: "PowerClient", withExtension: "txt"),
+              let value = try? String(contentsOf: url, encoding: .utf8),
+              !value.isEmpty else { return "" }
+        return "Basic " + value
+    }
     static let feeItem = "468"
 
     // MARK: - 模型
@@ -173,6 +176,8 @@ enum PowerAPI {
 
     /// 学号密码换 token，实测有效期 70 天。
     static func login(sno: String, password: String) async throws -> Session {
+        let authorization = clientCredential
+        guard !authorization.isEmpty else { throw PowerError.message("此构建未配置电费服务") }
         let (keys, uuid) = try await fetchKeyboard()
         let mapped = mapPassword(password, keys: keys)
 
@@ -190,7 +195,7 @@ enum PowerAPI {
         let data = try await send(
             url: url, method: "POST",
             headers: [
-                "Authorization": clientCredential,
+                "Authorization": authorization,
                 "Content-Type": "application/x-www-form-urlencoded",
             ],
             body: formEncoded(form)

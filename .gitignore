@@ -28,3 +28,11 @@ ExportOptions.plist
 # 私有教室目录由CI解密生成，禁止明文入库
 /App/Resources/python/classroom_catalog.json
 /Tests/Fixtures/classroom_catalog_ui.json
+
+PowerClient.txt
+*.p8
+*.p12
+*.mobileprovision
+*.har
+.env*
+*.ipa
