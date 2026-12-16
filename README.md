@@ -74,9 +74,3 @@ TGYou 采用纯客户端架构，手机直接访问学校和第三方平台。�
 ---
 
 **开发者入口**　[构建与测试](docs/BUILD.md) · [教室查询](docs/CLASSROOM-NETWORK.md) · [快递模块](docs/EXPRESS.md) · [MIT 许可证](LICENSE)
-
-### 本地构建与安全检查
-
-如需电费功能，请在生成 Xcode 工程前将获授权的 Basic 参数（仅 Base64 部分，无换行）放到 `App/Resources/PowerClient.txt`。Actions 从 `POWER_CLIENT_BASIC` 注入。公开 IPA 可提取此参数及教室目录，请勿在包内放入个人凭据。未配置时仅电费登录不可用。
-
-提交前运行 `python3 scripts/check-sensitive.py` 和 `gitleaks git --redact=100`。测试请用合成数据，勿提交真实响应或签名文件。
