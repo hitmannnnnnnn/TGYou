@@ -2,12 +2,7 @@ import Foundation
 
 /// U净（洗衣 / 饮水 / 洗浴 / 吹风）的接口层。
 ///
-/// ⚠️ **未在真机验证**：登录需要短信验证码，我无法代替用户接收短信，
-/// 所以成功态的响应没有真实样本。这里移植的是**请求构造与响应解析**，
-/// 逐条对应上游 `UJingApi.kt`（含那些踩过的坑）。
-///
-/// 只实现「只读 + 登录」：下单、激活用水码这类会花钱的操作**故意不做** ——
-/// 在无法验证的情况下让用户花钱，风险不可接受。
+/// 下单和支付分开处理，服务端拒绝下单时不得自动重试。
 enum UJingAPI {
 
     static let base = URL(string: "https://phoenix.ujing.online/api/v1/")!
@@ -19,6 +14,8 @@ enum UJingAPI {
     static let codeDryer = "FA"
 
     static let appVersion = "2.4.14"
+    // 仅洗衣通道跟进 U净 公开版本，其他通道沿用已有配置。
+    static let washerVersion = "2.4.21"
     static let weexVersion = "1.1.68"
     static let mobileBrand = "HUAWEI"
     static let mobileModel = "HBN-AL00"
@@ -69,7 +66,7 @@ enum UJingAPI {
     static func headers(appCode: String, token: String, h5: Bool) -> [String: String] {
         var headers: [String: String] = [
             "x-app-code": appCode,
-            "x-app-version": appVersion,
+            "x-app-version": appCode == codeWasher ? washerVersion : appVersion,
         ]
 
         if h5 {

@@ -64,7 +64,7 @@ struct WasherOrderView: View {
                         Text("订单状态待刷新").foregroundStyle(.secondary)
                     }
                     if state.selected != nil {
-                        Text("下单选择：\(state.summaryText)").font(.subheadline)
+                        Text(state.summaryText).font(.body)
                     }
                     LabeledContent("支付", value: state.paymentConfirmed ? "已确认" : "待确认")
                     Button("刷新订单状态") { Task { await state.refreshCurrentOrder() } }
@@ -89,109 +89,18 @@ struct WasherOrderView: View {
             }
 
             if !state.programs.isEmpty && state.orderID.isEmpty {
-                Section {
+                Section("洗衣模式") {
                     ForEach(state.programs) { program in
-                        Button {
-                            state.selected = program
-                            state.addonSelection = [:]   // 默认不加购
-                        } label: {
-                            HStack {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(program.name).font(.subheadline)
-                                    HStack(spacing: 8) {
-                                        if program.minutes > 0 {
-                                            Text("\(program.minutes) 分钟")
-                                        }
-                                        if !program.desc.isEmpty {
-                                            Text(program.desc).lineLimit(1)
-                                        }
-                                    }
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                                }
-                                Spacer()
-                                Text(program.priceText)
-                                    .font(.caption.monospacedDigit())
-                                if state.selected?.id == program.id {
-                                    Image(systemName: "checkmark.circle.fill")
-                                        .foregroundStyle(Color.accentColor)
-                                }
-                            }
-                        }
-                        .buttonStyle(.plain)
-                    }
-                } header: {
-                    Text("套餐（\(state.programs.count)）")
-                } footer: {
-                    Text("选中后点下面的按钮下单；下单成功再支付。")
-                }
-
-                if let program = state.selected, !program.addons.isEmpty {
-                    Section {
-                        ForEach(program.addons) { feature in
-                            let isOn = state.addonSelection[feature.key] != nil
-                            Toggle(feature.name, isOn: Binding(
-                                get: { isOn },
-                                set: { on in
-                                    if on {
-                                        state.addonSelection[feature.key] =
-                                            feature.defaultPaidOption?.id
-                                    } else {
-                                        state.addonSelection.removeValue(forKey: feature.key)
-                                    }
-                                }
-                            ))
-
-                            // 勾选后若有多档，允许换成别的档
-                            if isOn, feature.paidOptions.count > 1 {
-                                Picker("规格", selection: Binding(
-                                    get: { state.addonSelection[feature.key] ?? feature.defaultPaidOption?.id ?? 0 },
-                                    set: { state.addonSelection[feature.key] = $0 }
-                                )) {
-                                    ForEach(feature.paidOptions) { option in
-                                        Text("\(option.name)（\(option.priceText)）").tag(option.id)
-                                    }
-                                }
-                                .pickerStyle(.menu)
-                            }
-
-                            if !feature.tip.isEmpty {
-                                Text(feature.tip)
-                                    .font(.caption2)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                    } header: {
-                        Text("加购（可选）")
-                    } footer: {
-                        let extra = WasherAddons.totalFen(program.addons, selections: state.addonSelection)
-                        Text(extra > 0
-                             ? String(format: "加购 %@，本次合计 %@。",
-                                      String(format: "%.2f 元", Double(extra) / 100),
-                                      String(format: "%.2f 元", Double(state.totalFen) / 100))
-                             : "默认不加购；勾选后会加进本次订单。")
+                        WasherModeCard(state: state, program: program)
+                            .disabled(state.busy)
+                            .listRowInsets(EdgeInsets(top: 5, leading: 0, bottom: 5, trailing: 0))
+                            .listRowSeparator(.hidden)
+                            .listRowBackground(Color.clear)
                     }
                 }
-
             }
-            if state.canPay && (!state.orderID.isEmpty || !state.programs.isEmpty) {
+            if state.canPay && !state.orderID.isEmpty {
                 Section {
-                    if state.orderID.isEmpty {
-                    Button {
-                        state.confirmOrder = true
-                    } label: {
-                        HStack {
-                            Spacer()
-                            Text(state.orderID.isEmpty
-                                 ? "下单（\(state.totalText)）"
-                                 : "已下单：\(state.orderID)")
-                                .fontWeight(.semibold)
-                            Spacer()
-                        }
-                    }
-                    .disabled(state.busy || !state.orderID.isEmpty || state.selected == nil || !(state.device?.orderEnabled ?? false))
-                    }
-
                     if !state.orderID.isEmpty && state.channels.isEmpty {
                         Button("重试读取支付渠道") {
                             Task {
@@ -233,9 +142,7 @@ struct WasherOrderView: View {
                         .disabled(state.busy)
                     }
                 } header: {
-                    Text("下单与支付")
-                } footer: {
-                    Text("创建订单不代表支付完成，付款结果以服务端查询为准。")
+                    Text("支付")
                 }
 
             }
@@ -252,6 +159,26 @@ struct WasherOrderView: View {
                         .font(.footnote)
                         .foregroundStyle(state.failed ? .red : .secondary)
                 }
+            }
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            if state.orderID.isEmpty, state.selected != nil, state.canPay {
+                Button {
+                    Task { await state.createOrder() }
+                } label: {
+                    HStack {
+                        if state.busy { ProgressView().tint(.white) }
+                        Text(state.busy ? state.stepText : "立即下单 · \(state.totalText)")
+                            .font(.body.weight(.semibold)).monospacedDigit()
+                    }
+                    .frame(maxWidth: .infinity, minHeight: 50)
+                    .foregroundStyle(.white)
+                    .background(Color.indigo, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .disabled(state.busy || state.device?.orderEnabled != true)
+                .padding(.horizontal, 20).padding(.vertical, 10)
+                .background(.regularMaterial)
             }
         }
         .navigationTitle("洗衣下单")
@@ -279,18 +206,6 @@ struct WasherOrderView: View {
             }
             Button("取消", role: .cancel) { namingID = nil }
         }
-        .confirmationDialog(
-            "确定下单？",
-            isPresented: $state.confirmOrder,
-            titleVisibility: .visible
-        ) {
-            Button("下单（\(state.totalText)）") {
-                Task { await state.createOrder() }
-            }
-            Button("取消", role: .cancel) {}
-        } message: {
-            Text("\(state.summaryText)。创建订单后读取官方支付信息，付款需你确认。")
-        }
         .sheet(isPresented: $state.showScanner) {
             ScannerView { code in
                 state.showScanner = false
@@ -299,6 +214,77 @@ struct WasherOrderView: View {
             }
 
         }
+    }
+}
+
+private struct WasherModeCard: View {
+    @ObservedObject var state: WasherOrderState
+    let program: WasherOrder.Program
+    private var selected: Bool { state.selected?.id == program.id }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Button {
+                guard !selected else { return }
+                state.addonSelection.removeAll()
+                state.selected = program
+            } label: {
+                HStack(spacing: 8) {
+                    Text(program.name)
+                    if program.minutes > 0 { Text("· \(program.minutes) 分钟") }
+                    Spacer(minLength: 4)
+                    Text(program.priceText).monospacedDigit()
+                    Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .accessibilityHidden(true)
+                }
+                .font(.body.weight(.semibold))
+                .foregroundStyle(selected ? Color.white : Color.primary)
+                .padding(.horizontal, 14).frame(minHeight: 56)
+                .background(selected ? Color.indigo : Color.clear)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+            if selected {
+                ForEach(program.availableAddons) { feature in
+                    addonRow(feature)
+                }
+            }
+        }
+        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .clipShape(RoundedRectangle(cornerRadius: 16))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? Color.indigo : .clear, lineWidth: 1.5))
+    }
+
+    private func addonRow(_ feature: WasherAddons.Feature) -> some View {
+        let choice = state.addonSelection[feature.key]
+        let option = feature.paidOptions.first { $0.id == choice } ?? feature.paidOptions.first
+        return VStack(spacing: 0) {
+            Divider()
+            Toggle(isOn: Binding(
+                get: { state.addonSelection[feature.key] != nil },
+                set: { state.addonSelection[feature.key] = $0 ? feature.paidOptions.first?.id : nil }
+            )) {
+                HStack {
+                    Text(feature.name)
+                    Spacer()
+                    if let option { Text(option.priceText).monospacedDigit() }
+                }
+            }
+            .font(.body.weight(.medium))
+            .tint(.indigo)
+            .frame(minHeight: 52)
+            if choice != nil, feature.paidOptions.count > 1 {
+                Picker("用量", selection: Binding(
+                    get: { state.addonSelection[feature.key] ?? choice ?? 0 },
+                    set: { state.addonSelection[feature.key] = $0 }
+                )) {
+                    ForEach(feature.paidOptions) { item in
+                        Text("\(item.name) · \(item.priceText)").tag(item.id)
+                    }
+                }.pickerStyle(.menu)
+            }
+        }.padding(.horizontal, 14)
     }
 }
 
@@ -315,7 +301,7 @@ final class WasherOrderState: ObservableObject {
     /// 加购合计（分）
     var addonFen: Int {
         guard let program = selected else { return 0 }
-        return WasherAddons.totalFen(program.addons, selections: addonSelection)
+        return WasherAddons.totalFen(program.availableAddons, selections: program.validSelections(addonSelection))
     }
 
     /// 本次预计支付（分）：套餐 + 加购
@@ -331,7 +317,7 @@ final class WasherOrderState: ObservableObject {
     /// 「超强洗 + 洗衣液 + 除菌液 · 合计 5.00 元」
     var summaryText: String {
         guard let program = selected else { return "未选择套餐" }
-        let names = [program.name] + program.addons.compactMap { feature -> String? in
+        let names = [program.name] + program.availableAddons.compactMap { feature -> String? in
             guard let id = addonSelection[feature.key],
                   let option = feature.options.first(where: { $0.id == id }) else { return nil }
             return feature.name
@@ -371,7 +357,6 @@ final class WasherOrderState: ObservableObject {
     @Published var stepText = ""
     @Published var message = ""
     @Published var failed = false
-    @Published var confirmOrder = false
     @Published var showScanner = false
     @Published var account: UJingAccount?
 
@@ -654,7 +639,7 @@ final class WasherOrderState: ObservableObject {
     }
 
     func createOrder() async {
-        guard !busy, orderID.isEmpty, let account, let device, let selected else { return }
+        guard !busy, canPay, orderID.isEmpty, let account, let device, device.orderEnabled, let selected, programs.contains(selected) else { return }
         busy = true
         failed = false
         lastResult = ""
@@ -671,9 +656,8 @@ final class WasherOrderState: ObservableObject {
         }
 
         do {
-            let base = WasherOrder.createPayload(device: device, program: selected)
-            // 加购项：feature.key = optionId（上游同款拼法）
-            let payload = WasherAddons.merge(into: base, selections: addonSelection)
+            let choices = selected.validSelections(addonSelection)
+            let payload = WasherOrder.createPayload(device: device, program: selected, selections: choices)
             let result = try await UJingAPI.washerCreateOrder(
                 token: account.token, body: payload
             )
@@ -693,7 +677,7 @@ final class WasherOrderState: ObservableObject {
             saved.draft = WasherDraft(orderID: id, qr: result.ok ? qrText : "",
                                      device: result.ok ? device : nil,
                                      program: result.ok ? selected : nil,
-                                     addons: result.ok ? addonSelection : [:])
+                                     addons: result.ok ? choices : [:])
             if !result.ok {
                 self.device = nil
                 self.selected = nil

@@ -6,6 +6,24 @@ import XCTest
 /// 重点是**支付结果的三分类**：直接扣款成功 / 需要支付宝（iOS 做不到）/
 /// 业务失败。三者混淆就会让用户以为「下单了但没扣钱」或相反。
 final class WasherOrderTests: XCTestCase {
+    func testModeControlsPriceAndOrderFields() {
+        // 合成套餐，仅验证本地计价和请求构造。
+        let feature = WasherAddons.Feature(key: "detergent", name: "洗衣液", options: [.init(id: 7, name: "标准量", priceFen: 100)])
+        for name in ["超强洗", "小件洗", "单脱水", "标准洗"] {
+            let program = WasherOrder.Program(id: 1, name: name, priceFen: 300, minutes: 30, addons: [feature])
+            let choices = ["detergent": 7, "unknown": 99]
+            let allowed = name == "超强洗" || name == "小件洗"
+            let body = WasherOrder.createPayload(device: WasherOrder.Device(), program: program, selections: choices)
+            XCTAssertEqual(body["detergent"] as? Int, allowed ? 7 : nil)
+            XCTAssertNil(body["unknown"])
+            XCTAssertTrue(program.validSelections(["detergent": 8]).isEmpty)
+            XCTAssertEqual(WasherAddons.totalFen(program.availableAddons, selections: choices), allowed ? 100 : 0)
+        }
+    }
+
+    func testWasherVersion() {
+        XCTAssertEqual(UJingAPI.headers(appCode: UJingAPI.codeWasher, token: "", h5: false)["x-app-version"], "2.4.21")
+    }
 
     // MARK: - 扫码
 

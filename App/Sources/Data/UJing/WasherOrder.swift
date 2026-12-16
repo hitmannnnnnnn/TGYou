@@ -35,6 +35,18 @@ struct WasherOrder {
         /// 加购项（洗衣液 / 消毒液等）
         var addons: [WasherAddons.Feature] = []
 
+        var availableAddons: [WasherAddons.Feature] {
+            let mode = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard mode == "超强洗" || mode == "小件洗" else { return [] }
+            return addons.filter { !$0.paidOptions.isEmpty }
+        }
+
+        func validSelections(_ choices: [String: Int]) -> [String: Int] {
+            choices.filter { key, id in
+                availableAddons.contains { $0.key == key && $0.paidOptions.contains { $0.id == id } }
+            }
+        }
+
         var priceText: String {
             String(format: "%.2f 元", Double(priceFen) / 100)
         }
@@ -132,15 +144,17 @@ struct WasherOrder {
 
     /// 下单请求体（字段名与上游逐字一致）
     static func createPayload(
-        device: Device, program: Program
+        device: Device, program: Program, selections: [String: Int] = [:]
     ) -> [String: Any] {
-        [
+        let base: [String: Any] = [
             "type": 1,
             "deviceTypeId": device.deviceTypeID,
             "deviceId": device.deviceID,
             "deviceWashModelId": program.id,
             "storeId": device.storeID,
         ]
+        let extras = program.validSelections(selections).filter { base[$0.key] == nil }
+        return WasherAddons.merge(into: base, selections: extras)
     }
 
     /// 下单返回的订单号（`orderId` 或 `id`）
