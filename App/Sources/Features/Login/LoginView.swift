@@ -7,6 +7,7 @@ struct LoginView: View {
     @State private var password: String = ""
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsPassword = false
+    @State private var recovering = false
     private enum Field { case account, password }
     @FocusState private var focus: Field?
 
@@ -86,13 +87,15 @@ struct LoginView: View {
                     .disabled(busy)
                     .padding(.horizontal, 18)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
-                    if let url = URL(string: "https://jwxs.tiangong.edu.cn/forgetPassword/inputLoginID") {
-                        Link("忘记密码", destination: url)
-                            .font(.subheadline)
-                            .frame(minHeight: 44)
-                            .frame(maxWidth: .infinity, alignment: .trailing)
-                            .disabled(busy)
+                    Button("忘记密码") {
+                        focus = nil
+                        showsPassword = false
+                        recovering = true
                     }
+                    .font(.subheadline)
+                    .frame(minHeight: 44)
+                    .frame(maxWidth: .infinity, alignment: .trailing)
+                    .disabled(busy)
                     if case .failed(let message) = model.phase {
                         Label(message, systemImage: "exclamationmark.triangle")
                             .font(.footnote).foregroundStyle(.red)
@@ -119,6 +122,7 @@ struct LoginView: View {
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { showsPassword = false }
         }
+        .sheet(isPresented: $recovering) { PasswordRecoveryView() }
         .scrollDismissesKeyboard(.interactively)
     }
 }
