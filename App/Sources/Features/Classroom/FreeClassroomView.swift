@@ -55,6 +55,8 @@ struct FreeClassroomView: View {
     @State private var query = ""
     @State private var page = FreeClassroom.Page()
     @State private var loading = false
+    @State private var requestID = UUID()
+    @State private var slow = false
     @State private var message = ""
     @State private var awaitingRelogin = false
     @State private var selectedPeriods: Set<Int> = []
@@ -260,8 +262,20 @@ struct FreeClassroomView: View {
             Section {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text("正在查询…")
+                    Text(slow ? "教务响应较慢，仍在查询…" : "正在查询…")
                         .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("停止等待") {
+                        requestID = UUID()
+                        loading = false
+                        fetchedAt = nil
+                        page = FreeClassroom.Page()
+                        message = "已停止等待，下拉可重新查询"
+                    }.buttonStyle(.borderless)
+                }
+                .task(id: requestID) {
+                    try? await Task.sleep(for: .seconds(4))
+                    if !Task.isCancelled { slow = true }
                 }
             }
         } else if page.needsLogin {
@@ -475,6 +489,10 @@ struct FreeClassroomView: View {
     }()
 
     private func load(forceRefresh: Bool = false) async {
+        let id = UUID()
+        requestID = id
+        slow = false
+        defer { if requestID == id { loading = false } }
         guard !page.needsLogin else { return }
         message = ""
         let target = effectiveDateText
@@ -497,9 +515,11 @@ struct FreeClassroomView: View {
                 // 已查日期直接复用展示索引，不显示加载态、不等待尚未结束的其他日期请求。
                 prepared = hit
             } else {
+                guard requestID == id, !Task.isCancelled else { return }
                 loading = true
                 // 只对真正需要联网的连续变更消抖。
-                try await Task.sleep(for: .milliseconds(250))
+                if custom { try await Task.sleep(for: .milliseconds(200)) }
+                guard requestID == id else { return }
                 prepared = try await ClassroomQueryCache.shared.fetchPrepared(key: cacheKey, force: force) {
                     try Task.checkCancellation()
                     return try await Task.detached(priority: .userInitiated) {
@@ -508,7 +528,7 @@ struct FreeClassroomView: View {
                     }.value
                 }
             }
-            guard !Task.isCancelled, requestIdentity == reloadKey else { return }
+            guard requestID == id, !Task.isCancelled, requestIdentity == reloadKey else { return }
             fetchedAt = prepared.page.querySucceeded && !prepared.page.sections.isEmpty ? prepared.fetchedAt : nil
             if !prepared.buildings.isEmpty { savedBuildings = prepared.buildings }
             rowsByBuilding = prepared.rowsByBuilding
@@ -519,7 +539,7 @@ struct FreeClassroomView: View {
         } catch is CancellationError {
             return
         } catch let error as FreeClassroomError {
-            guard !Task.isCancelled, requestIdentity == reloadKey else { return }
+            guard requestID == id, !Task.isCancelled, requestIdentity == reloadKey else { return }
             let needsLogin: Bool
             if case .needsLogin = error {
                 needsLogin = true
@@ -530,7 +550,7 @@ struct FreeClassroomView: View {
             page = FreeClassroom.Page(note: error.errorDescription ?? "查询失败", needsLogin: needsLogin)
             message = needsLogin ? "" : page.note
         } catch {
-            guard !Task.isCancelled, requestIdentity == reloadKey else { return }
+            guard requestID == id, !Task.isCancelled, requestIdentity == reloadKey else { return }
             fetchedAt = nil
             page = FreeClassroom.Page()
             message = error.localizedDescription

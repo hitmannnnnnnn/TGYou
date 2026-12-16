@@ -2952,7 +2952,11 @@ def _classroom_future_page(base, sess, path, payload, diag):
         if fields.get("xqh") != campus or fields.get("jxlh") != ("" if code == "n" else code):
             raise ValueError("校区初始化返回的校区或教学楼与请求不一致")
 
-    if path.endswith(("/tomrrowDate", "/afTomrrowDate")):
+    # 只复用本次登录最近核对过的同校区、同楼栋，响应仍逐次校验。
+    entry = _SESSIONS.get(base, {})
+    warm = (entry.get("session") is sess and entry.get("classroom_position") == payload["position"]
+            and time.monotonic() - entry.get("classroom_checked", 0) < 300)
+    if not warm and path.endswith(("/tomrrowDate", "/afTomrrowDate")):
         initialize("initialize")
     for attempt in range(2):
         response = _classroom_request(sess, "get", base + path, diag, "日期页", headers=headers, timeout=30, allow_redirects=True)
@@ -3155,6 +3159,9 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
     if is_future:
         path = "/student/teachingResources/freeClassroomQuery/" + (
             "tomrrowDate" if date == tomorrow else "afTomrrowDate")
+    entry = _SESSIONS.get(base, {})
+    if not is_future or entry.get("classroom_position") != payload["position"]:
+        entry.pop("classroom_position", None)
     try:
         headers = {"Referer": base + CLASSROOM_TODAY_PATH}
         if is_future:
@@ -3176,7 +3183,10 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         for tag in re.findall(r"<input\b[^>]*>", body, re.I):
             fields[_attr(tag, "id")] = _attr(tag, "value")
         if fields.get("xqh") != campus or fields.get("jxlh") != code:
+            entry.pop("classroom_position", None)
             raise ValueError("页面返回的校区或教学楼与请求不一致")
+        if entry.get("session") is sess:
+            entry.update(classroom_position=payload["position"], classroom_checked=time.monotonic())
         parsed = parse_classroom_today_html(body)
         diag["parsed"] = {"recognized": parsed.get("recognized", False),
                           "sections": len(parsed["sections"]),
@@ -3363,21 +3373,46 @@ def _fetch_classroom_selection(base, building, date, periods, week, term, contex
 def _fetch_classroom_day(base, building, date, week, term):
     """明确学期获取十个单节整校区结果，全部成功后才交付全天快照。"""
     context, sections, buildings, canonical, diag = {}, [], {}, {}, []
-    for period in range(1, 11):
-        result = json.loads(_fetch_classroom_selection(base, building, date, str(period), week, term, context))
-        if not result.get("ok"):
-            return json.dumps({"ok": False, "date": date, "diag": {"completed": diag, "failed": result.get("diag", {})},
-                "note": "全天查询第%d节失败：%s" % (period, result.get("note", "未知失败"))}, ensure_ascii=False)
-        # 不把请求节次补成空表；缺失或错节次是失败，不可解释为没有空闲教室。
-        if len(result["sections"]) != 1 or result["sections"][0]["period"] != period:
-            return json.dumps({"ok": False, "note": "全天查询返回的节次与请求不一致"}, ensure_ascii=False)
-        for room in result["sections"][0]["rooms"]:
-            key = (room["building"], room["room"], room["capacity"] or 0)
-            room["room_number"] = canonical.setdefault(key, room["room_number"])
-        sections.extend(result["sections"])
-        buildings.update({item["value"]: item for item in result["buildings"]})
-        diag.append({"period": period, "pages": result["diag"]["pages"],
-                     "request_timings": result["diag"].get("request_timings", [])})
+    def query(period, local):
+        return json.loads(_fetch_classroom_selection(base, building, date, str(period), week, term, local))
+
+    def results():
+        # 首节校验登录和学期。之后每批最多三节，各自分页，按节次合并。
+        yield query(1, context)
+        if "html" not in context:
+            for period in range(2, 11):
+                yield query(period, context)
+            return
+        from concurrent.futures import ThreadPoolExecutor
+        from copy import copy
+        def isolated():
+            session = _new_session()
+            session.headers.update(context["session"].headers)
+            for cookie in context["session"].cookies:
+                session.cookies.set_cookie(copy(cookie))
+            return {"session": session, "html": context["html"]}
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            for first in (2, 5, 8):
+                batch = [pool.submit(query, n, isolated()) for n in range(first, first + 3)]
+                for future in batch:
+                    yield future.result()
+
+    from contextlib import closing
+    with closing(results()) as stream:
+        for period, result in enumerate(stream, 1):
+            if not result.get("ok"):
+                return json.dumps({"ok": False, "date": date, "diag": {"completed": diag, "failed": result.get("diag", {})},
+                    "note": "全天查询第%d节失败：%s" % (period, result.get("note", "未知失败"))}, ensure_ascii=False)
+            # 不把请求节次补成空表；缺失或错节次是失败，不可解释为没有空闲教室。
+            if len(result["sections"]) != 1 or result["sections"][0]["period"] != period:
+                return json.dumps({"ok": False, "note": "全天查询返回的节次与请求不一致"}, ensure_ascii=False)
+            for room in result["sections"][0]["rooms"]:
+                key = (room["building"], room["room"], room["capacity"] or 0)
+                room["room_number"] = canonical.setdefault(key, room["room_number"])
+            sections.extend(result["sections"])
+            buildings.update({item["value"]: item for item in result["buildings"]})
+            diag.append({"period": period, "pages": result["diag"]["pages"],
+                         "request_timings": result["diag"].get("request_timings", [])})
     _save_cookies(context["session"], base)
     return json.dumps({"ok": True, "date": date, "sections": sections, "buildings": list(buildings.values()),
                        "diag": {"periods": diag}, "note": ""}, ensure_ascii=False)

@@ -943,7 +943,10 @@ for module in ["captcha_ocr", "ocr_probe"]:
 # 合成十节结果，只验证诊断聚合，不代表真实空闲状态。
 def synthetic_timed_period(base, building, date, periods, week, term, context):
     p = int(periods)
-    context["session"] = Mock()
+    if p == 1:
+        context.update(session=urp_bridge._new_session(), html="合成配置")
+    else:
+        assert context["html"] == "合成配置"
     return json.dumps({"ok": True, "sections": [{"period": p, "rooms": []}], "buildings": [],
                        "diag": {"pages": [1], "request_timings": [{"stage": "合成分页", "elapsed_ms": p}]}})
 with patch.object(urp_bridge, "_fetch_classroom_selection", side_effect=synthetic_timed_period), \

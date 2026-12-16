@@ -33,7 +33,7 @@ struct DryerOrderView: View {
             if let hub = state.hub {
                 Section {
                     LabeledContent("机柜", value: hub.hubDeviceID)
-                    LabeledContent("可下单", value: hub.orderEnabled ? "是" : (hub.reason.isEmpty ? "否" : hub.reason))
+                    LabeledContent("机柜状态", value: hub.orderEnabled ? "已识别" : (hub.reason.isEmpty ? "否" : hub.reason))
                 } header: {
                     Text("识别结果")
                 }
@@ -43,6 +43,8 @@ struct DryerOrderView: View {
                 Section {
                     ForEach(state.units) { unit in
                         Button {
+                            state.priceTags = []
+                            state.selectedTag = nil
                             state.selectedUnit = unit
                             Task { await state.loadModels() }
                         } label: {
@@ -59,7 +61,7 @@ struct DryerOrderView: View {
                             }
                         }
                         .buttonStyle(.plain)
-                        .disabled(state.busy || !state.orderID.isEmpty)
+                        .disabled(state.busy || !state.orderID.isEmpty || !unit.idle)
                     }
                 } header: {
                     Text("机位（\(state.units.count)）")
@@ -113,7 +115,7 @@ struct DryerOrderView: View {
 
             Section {
                 Button("检查蓝牙连接") { Task { await state.checkBluetooth() } }
-                    .disabled(state.busy || state.mac.isEmpty)
+                    .disabled(state.busy || state.mac.isEmpty || state.selectedUnit == nil)
                 if !state.orderID.isEmpty {
                     Button("刷新支付状态") { Task { await state.pollPaid() } }.disabled(state.busy)
                     if !state.paymentConfirmed {
@@ -230,6 +232,9 @@ final class DryerOrderState: ObservableObject {
 
         busy = true
         failed = false
+        mac = ""
+        hub = nil
+        bluetoothChecked = false
         units = []
         priceTags = []
         selectedUnit = nil
@@ -256,11 +261,26 @@ final class DryerOrderState: ObservableObject {
             )
             mac = devices.object?["macAddress"] as? String ?? ""
             bluetoothChecked = false
-            units = DryerOrder.units(devices)
+            guard devices.ok else {
+                message = "读取机位失败（\(devices.code)）\(devices.message)"
+                failed = true
+                return
+            }
+            var slots = DryerOrder.units(devices)
+            for i in slots.indices {
+                let live = try? await UJingAPI.dryerStatus(token: account.token, subDeviceID: slots[i].id)
+                slots[i].status = live.map(DryerOrder.liveStatus) ?? -1
+            }
+            units = slots
             selectedUnit = units.first(where: \.idle)
-            message = units.isEmpty ? "这台机柜没读到机位信息" : ""
-            failed = units.isEmpty
-            if selectedUnit != nil { await loadModels() }
+            if selectedUnit != nil {
+                message = ""
+                await loadModels()
+            } else {
+                failed = true
+                message = slots.isEmpty ? "未返回机位，请重新识别机柜" :
+                    (slots.contains { $0.status == -1 } ? "机位状态查询失败，请重新识别" : "暂无空闲机位")
+            }
         } catch {
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
             failed = true
@@ -274,7 +294,10 @@ final class DryerOrderState: ObservableObject {
             let result = try await UJingAPI.dryerModels(
                 token: account.token, subDeviceID: unit.id
             )
+            guard selectedUnit?.id == unit.id else { return }
             let parsed = DryerOrder.priceTags(result)
+            failed = parsed.tags.isEmpty
+            message = failed ? "未获取到档位，请重新选择机位" : ""
             priceTags = parsed.tags
             selectedTag = parsed.tags.first { $0.id == parsed.defaultID } ?? parsed.tags.first
         } catch {
@@ -425,6 +448,12 @@ final class DryerOrderState: ObservableObject {
         defer { busy = false; stepText = "" }
 
         do {
+            let live = try await UJingAPI.dryerStatus(token: account.token, subDeviceID: unit.id)
+            guard DryerOrder.liveStatus(live) == 1 else {
+                failed = true
+                message = "机位状态已变化，请重新识别"
+                return
+            }
             let payload = DryerOrder.createPayload(
                 hubDeviceID: hub.hubDeviceID, unit: unit, priceTagID: tag.id
             )

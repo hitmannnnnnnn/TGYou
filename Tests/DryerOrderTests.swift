@@ -8,6 +8,18 @@ import XCTest
 /// 界面要据此说清「订单已建、支付做不了」，不能让用户以为已扣费。
 final class DryerOrderTests: XCTestCase {
 
+    func testCabinetSlots() {
+        // 合成数据，数组顺序与物理机位号不同。
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "subDevice": [["subDeviceId": "test", "index": 2]]
+        ])
+        XCTAssertEqual(DryerOrder.units(result).first?.index, 2)
+        XCTAssertEqual(DryerOrder.liveStatus(result), -1)
+        let mac = Data([1, 2, 3, 4, 5, 6])
+        XCTAssertTrue(DryerBluetooth.matches(Data(mac.reversed()), target: mac))
+        XCTAssertFalse(DryerBluetooth.matches(Data(mac.prefix(5)), target: mac))
+    }
+
     func testParsesHub() {
         let result = UJingAPI.UJingResult(code: 0, message: "", data: [
             "deviceId": "hub-1",

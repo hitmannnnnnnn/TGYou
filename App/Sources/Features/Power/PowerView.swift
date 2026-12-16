@@ -211,7 +211,7 @@ struct PowerView: View {
 
             Section {
                 Button { launch(WeComPaymentLink.launchURL) } label: {
-                    Label("电费缴纳", systemImage: "bolt.circle")
+                    Label("校园一卡通", systemImage: "creditcard")
                 }
                 Button { launch(WeComPaymentLink.hallURL) } label: {
                     Label("打开学校缴费大厅", systemImage: "arrow.up.forward.app")
@@ -219,7 +219,7 @@ struct PowerView: View {
             } header: {
                 Text("企业微信缴费")
             } footer: {
-                Text("若直达页白屏或要求登录，请先在企业微信切换到天津工业大学，再从缴费大厅选择宿舍电费。")
+                Text("若未跳转，请在企业微信的天津工业大学工作台打开校园一卡通。")
             }
 
             if let error = model.errorText {

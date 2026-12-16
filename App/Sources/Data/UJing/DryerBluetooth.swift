@@ -53,12 +53,12 @@ final class DryerBluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         let length = unique.reduce(0) { $0 + Int($1.length) }
         return Data([first.frame, first.total, UInt8(truncatingIfNeeded: mask), UInt8(truncatingIfNeeded: length), unique.count < Int(first.total) ? 1 : 0])
     }
-    private func wait(_ seconds: Double = 12, until condition: () -> Bool) async throws {
+    private func wait(_ seconds: Double = 12, stage: String = "设备通信", until condition: () -> Bool) async throws {
         let deadline = Date().addingTimeInterval(seconds)
         while !condition() {
             try Task.checkCancellation()
             if let fault { throw Failure(text: fault) }
-            guard Date() < deadline else { throw Failure(text: "蓝牙操作超时，请靠近吹风机重试") }
+            guard Date() < deadline else { throw Failure(text: "\(stage)超时，请靠近吹风机重试") }
             try await Task.sleep(nanoseconds: 50_000_000)
         }
         if let fault { throw Failure(text: fault) }
@@ -72,12 +72,12 @@ final class DryerBluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         central = CBCentralManager(delegate: self, queue: .main)
         try await wait { self.central.state != .unknown && self.central.state != .resetting }
         guard central.state == .poweredOn else { throw Failure(text: "请开启蓝牙并允许应用访问蓝牙") }
-        central.scanForPeripherals(withServices: nil)
+        central.scanForPeripherals(withServices: nil, options: [CBCentralManagerScanOptionAllowDuplicatesKey: true])
         defer { central.stopScan() }
-        try await wait { self.peripheral != nil }
+        try await wait(stage: "搜索目标机柜") { self.peripheral != nil }
         guard let peripheral else { throw Failure(text: "未找到目标吹风机") }
         central.connect(peripheral)
-        try await wait { self.subscribed.contains(Self.rx) && self.subscribed.contains(Self.ackRX) && self.characteristics[Self.tx] != nil && self.characteristics[Self.ackTX] != nil }
+        try await wait(stage: "连接机柜或订阅通知") { self.subscribed.contains(Self.rx) && self.subscribed.contains(Self.ackRX) && self.characteristics[Self.tx] != nil && self.characteristics[Self.ackTX] != nil }
     }
     func send(_ frames: [Data]) async throws {
         guard !frames.isEmpty else { throw Failure(text: "服务端未下发蓝牙指令") }
@@ -100,16 +100,21 @@ final class DryerBluetooth: NSObject, CBCentralManagerDelegate, CBPeripheralDele
         peripheral = nil
         characteristics = [:]; subscribed = []; groups = [:]; writePending = false
     }
+    nonisolated static func matches(_ payload: Data, target: Data) -> Bool {
+        guard target.count == 6 else { return false }
+        return payload.range(of: target) != nil || payload.range(of: Data(target.reversed())) != nil
+    }
+
     func centralManagerDidUpdateState(_ central: CBCentralManager) {
         if central.state == .unauthorized { fault = "未获得蓝牙权限" }
         if central.state == .poweredOff { fault = "蓝牙已关闭" }
     }
     func centralManager(_ central: CBCentralManager, didDiscover peripheral: CBPeripheral, advertisementData: [String: Any], rssi RSSI: NSNumber) {
-        guard self.peripheral == nil else { return }
+        guard self.central === central, self.peripheral == nil else { return }
         var data = [Data]()
         if let manufacturer = advertisementData[CBAdvertisementDataManufacturerDataKey] as? Data { data.append(manufacturer) }
         if let serviceData = advertisementData[CBAdvertisementDataServiceDataKey] as? [CBUUID: Data] { data.append(contentsOf: serviceData.values) }
-        guard data.contains(where: { $0.range(of: target) != nil }) else { return }
+        guard data.contains(where: { Self.matches($0, target: target) }) else { return }
         self.peripheral = peripheral
         peripheral.delegate = self
         central.stopScan()

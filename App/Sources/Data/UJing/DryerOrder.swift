@@ -24,6 +24,7 @@ struct DryerOrder {
         var idle: Bool { status == 1 }
         var statusText: String {
             switch status {
+            case -1: return "状态待刷新"
             case 1: return "空闲"
             case 3: return "使用中"
             default: return "状态 \(status)"
@@ -97,7 +98,8 @@ struct DryerOrder {
     /// 这类数组里给；这里两种键都试，取第一个非空。
     static func units(_ result: UJingAPI.UJingResult) -> [Unit] {
         guard result.ok, let data = result.object else { return [] }
-        let array = (data["devices"] as? [Any])
+        let primary = data["subDevice"] as? [Any]
+        let array = primary ?? (data["devices"] as? [Any])
             ?? (data["subDevices"] as? [Any])
             ?? (data["deviceList"] as? [Any])
             ?? []
@@ -107,13 +109,18 @@ struct DryerOrder {
                 string(item["subDeviceId"]), string(item["deviceId"]), string(item["id"])
             )
             guard !id.isEmpty else { return nil }
+            let slot = int(item["index"], fallback: int(item["deviceIndex"], fallback: index + 1))
             return Unit(
                 id: id,
-                name: firstNonEmpty(string(item["name"]), "机位 \(index + 1)"),
+                name: firstNonEmpty(string(item["name"]), "机位 \(slot)"),
                 status: int(item["status"]),
-                index: int(item["deviceIndex"], fallback: index + 1)
+                index: slot
             )
         }
+    }
+
+    static func liveStatus(_ result: UJingAPI.UJingResult) -> Int {
+        result.ok ? int(result.object?["status"], fallback: -1) : -1
     }
 
     /// 档位列表。上游：`data.workModels[]`，选中项 id 作为 `hubPriceTagId`。
