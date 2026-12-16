@@ -62,12 +62,19 @@ struct ScheduleWidgetView: View {
         }
     }
 
+    private var dayLabel: String {
+        let formatter = DateFormatter()
+        formatter.locale = Locale(identifier: "zh_CN")
+        formatter.dateFormat = "M月d日 EEE"
+        return formatter.string(from: entry.date)
+    }
+
     private var header: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 4) {
                 if !compact { heading }
                 if !compact { Spacer(minLength: 0) }
-                Text(entry.date, format: .dateTime.month(.twoDigits).day().weekday(.abbreviated).locale(Locale(identifier: "zh_CN")))
+                Text(dayLabel)
                     .font(.system(size: compact ? 10 : 12, weight: .medium))
                     .foregroundStyle(.secondary)
                     .lineLimit(1).minimumScaleFactor(0.75)
@@ -123,28 +130,23 @@ struct ScheduleWidgetView: View {
     }
 
     private func smallCourse(_ course: WidgetSnapshot.Course) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 6) {
-                Text(course.timeText.isEmpty ? course.periodText : course.timeText)
-                .font(.system(size: 20, weight: .bold, design: .rounded).monospacedDigit())
-                .foregroundStyle(accent)
-                if course.ongoing(at: entry.date) { Text("上课中").font(.caption2.bold()).foregroundStyle(accent) }
-            }
+        VStack(alignment: .leading, spacing: 3) {
             Text(course.name)
                 .font(.system(size: 15, weight: .semibold))
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-            Spacer(minLength: 0)
-            HStack(spacing: 4) {
-                if !course.place.isEmpty {
-                    Image(systemName: "mappin.and.ellipse")
-                    Text(course.place).lineLimit(1)
-                } else {
-                    Text(course.periodText).lineLimit(1)
-                }
+                .lineLimit(2).minimumScaleFactor(0.8)
+            if !course.subtitle.isEmpty {
+                Text(course.subtitle)
+                    .font(.system(size: 10, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(2).minimumScaleFactor(0.85)
             }
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(.secondary)
+            Spacer(minLength: 0)
+            HStack(spacing: 5) {
+                Text(course.timeText.isEmpty ? course.periodText : course.timeText)
+                    .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
+                if course.ongoing(at: entry.date) { Text("上课中").font(.caption2.bold()) }
+            }
+            .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.8)
         }
     }
 
@@ -152,15 +154,6 @@ struct ScheduleWidgetView: View {
         VStack(alignment: .leading, spacing: 0) {
             ForEach(entry.snapshot.mediumCourses) { course in
                 HStack(spacing: 9) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(course.timeText.isEmpty ? "—" : course.timeText)
-                            .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(accent)
-                        Text(course.ongoing(at: entry.date) ? "上课中" : course.periodText)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(width: 48, alignment: .leading)
                     Capsule()
                         .fill(CoursePalette.color(for: course.name))
                         .frame(width: 3, height: 32)
@@ -168,14 +161,23 @@ struct ScheduleWidgetView: View {
                         Text(course.name)
                             .font(.system(size: 15, weight: .semibold))
                             .lineLimit(1)
-                        if !course.place.isEmpty {
-                            Text(course.place)
-                                .font(.system(size: 10))
+                        if !course.subtitle.isEmpty {
+                            Text(course.subtitle).minimumScaleFactor(0.85)
+                                .font(.system(size: 11))
                                 .foregroundStyle(.secondary)
                                 .lineLimit(1)
                         }
                     }
                     Spacer(minLength: 0)
+                    VStack(alignment: .trailing, spacing: 2) {
+                        Text(course.timeText.isEmpty ? "—" : course.timeText)
+                            .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
+                            .foregroundStyle(accent)
+                        Text(course.ongoing(at: entry.date) ? "上课中" : course.periodText)
+                            .font(.system(size: 10))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(width: 48, alignment: .trailing)
                 }
                 .frame(maxHeight: .infinity, alignment: .leading)
             }

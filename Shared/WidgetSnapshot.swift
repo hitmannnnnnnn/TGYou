@@ -10,6 +10,12 @@ struct WidgetSnapshot: Codable, Equatable {
     struct Course: Codable, Equatable, Identifiable {
         var name: String
         var place: String
+        // 旧版共享快照没有教师字段。
+        var teacher: String? = nil
+        var subtitle: String {
+            [teacher ?? "", place].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }.joined(separator: " · ")
+        }
         /// 开始时刻，如 "08:00"
         var timeText: String
         /// 节次文本，如 "1-2节"

@@ -27,9 +27,9 @@ final class WidgetSnapshotTests: XCTestCase {
     }
 
     private func course(_ name: String, day: Int, start: Int, end: Int,
-                        place: String = "明理楼101") -> CourseBlock {
+                        place: String = "明理楼101", teacher: String = "") -> CourseBlock {
         CourseBlock(
-            name: name, place: place, teacher: "", campus: "",
+            name: name, place: place, teacher: teacher, campus: "",
             dayOfWeek: day, startPeriod: start, endPeriod: end,
             weeks: Array(1...16), weeksText: ""
         )
@@ -65,7 +65,7 @@ final class WidgetSnapshotTests: XCTestCase {
             xnm: 2026, term: 1,
             student: StudentInfo(name: "张三"),
             courses: [
-                course("周一课", day: 1, start: 1, end: 2),
+                course("周一课", day: 1, start: 1, end: 2, teacher: "李老师"),
                 course("周三课", day: 3, start: 3, end: 4),
             ]
         )
@@ -78,6 +78,7 @@ final class WidgetSnapshotTests: XCTestCase {
         // 先把前提锁死：学期起始日算错会让后面所有断言失去意义
         XCTAssertEqual(settings().termStartEpochDay, 20703, "2026-09-07 的 epochDay")
         XCTAssertEqual(snapshot.courses.map(\.name), ["周一课"])
+        XCTAssertEqual(snapshot.courses.first?.subtitle, "李老师 · 明理楼101")
         XCTAssertEqual(snapshot.studentName, "张三")
         XCTAssertEqual(snapshot.week, 3)
         XCTAssertEqual(snapshot.courses.first?.timeText, "08:20", "第 1 节 08:20（本校作息）")

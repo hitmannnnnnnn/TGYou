@@ -50,6 +50,7 @@ enum WidgetSnapshotBuilder {
                 return WidgetSnapshot.Course(
                     name: course.name,
                     place: course.place,
+                    teacher: course.teacher,
                     timeText: start?.startText ?? "",
                     periodText: course.startPeriod == course.endPeriod
                         ? "第\(course.startPeriod)节"
