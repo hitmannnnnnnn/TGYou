@@ -8,6 +8,8 @@ import VisionKit
 /// 再用 lastPayStatus 轮询确认结果。
 struct WasherOrderView: View {
     @Environment(AppModel.self) private var model
+    @State private var cancellingID = ""
+    @State private var confirmCancel = false
     @StateObject private var state = WasherOrderState()
     @Environment(\.scenePhase) private var scenePhase
     @State private var namingID: String?
@@ -41,7 +43,7 @@ struct WasherOrderView: View {
                                 namingText = washer.displayName
                                 namingID = washer.id
                                 showNaming = true
-                            }.tint(.blue)
+                            }.tint(.green)
                         }
                     }
                 }
@@ -69,10 +71,19 @@ struct WasherOrderView: View {
                     LabeledContent("支付", value: state.paymentConfirmed ? "已确认" : "待确认")
                     Button("刷新订单状态") { Task { await state.refreshCurrentOrder() } }
                         .disabled(state.busy)
-                    if state.canPay {
-                        Button("重新获取支付宝支付") {
-                            Task { await state.retryPayment() }
-                        }.disabled(state.busy)
+                    if state.canCancel {
+                        Button("取消订单", role: .destructive) {
+                            cancellingID = state.orderID
+                            confirmCancel = true
+                        }
+                        .disabled(state.busy)
+                        .alert("确定取消订单？", isPresented: $confirmCancel) {
+                            Button("保留订单", role: .cancel) {}
+                            Button("取消订单", role: .destructive) {
+                                let id = cancellingID
+                                Task { await state.cancelOrder(id) }
+                            }
+                        } message: { Text("如已支付，退款结果以 U净 为准。") }
                     }
                 }
             }
@@ -101,48 +112,13 @@ struct WasherOrderView: View {
             }
             if state.canPay && !state.orderID.isEmpty {
                 Section {
-                    if !state.orderID.isEmpty && state.channels.isEmpty {
-                        Button("重试读取支付渠道") {
-                            Task {
-                                await state.retryPayment()
-                            }
-                        }.disabled(state.busy)
+                    Button {
+                        Task { await state.openAlipay() }
+                    } label: {
+                        Label("支付宝支付", systemImage: "creditcard")
+                            .frame(maxWidth: .infinity)
                     }
-
-                    if !state.channels.isEmpty {
-                        ForEach(state.channels) { channel in
-                            Button {
-                                Task { await state.retryPayment(preferred: channel.channel) }
-                            } label: {
-                                Label("用\(channel.name)支付", systemImage: "creditcard")
-                            }
-                            .disabled(state.busy)
-                        }
-                    }
-
-                    if state.alipayURL != nil {
-                        Button {
-                            state.waitingForPaymentReturn = true
-                            AlipayLauncher.openRotating(state.alipayTargets, attempt: &state.attempt) { n, total, ok in
-                                if ok {
-                                    state.message = "已用第 \(n)/\(total) 种参数形态拉起支付宝。若仍白屏，返回后再点一次换下一种。"
-                                } else {
-                                    state.message = "打不开支付宝。可能没安装，或系统拦了这个跳转。"
-                                    state.failed = true
-                                }
-                            }
-                        } label: {
-                            HStack {
-                                if state.busy { ProgressView().controlSize(.small) }
-                                Label(state.busy ? state.stepText : "用支付宝支付",
-                                      systemImage: "arrow.up.right.square")
-                                    .fontWeight(.semibold)
-                            }
-                        }
-                        .disabled(state.busy)
-                    }
-                } header: {
-                    Text("支付")
+                    .disabled(state.busy)
                 }
 
             }
@@ -173,7 +149,7 @@ struct WasherOrderView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(.white)
-                    .background(Color.indigo, in: Capsule())
+                    .background(Color.blue, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(state.busy || state.device?.orderEnabled != true)
@@ -238,9 +214,9 @@ private struct WasherModeCard: View {
                         .accessibilityHidden(true)
                 }
                 .font(.body.weight(.semibold))
-                .foregroundStyle(selected ? Color.white : Color.primary)
+                .foregroundStyle(Color.primary)
                 .padding(.horizontal, 14).frame(minHeight: 56)
-                .background(selected ? Color.indigo : Color.clear)
+                .background(selected ? Color.blue.opacity(0.09) : Color.clear)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -253,7 +229,7 @@ private struct WasherModeCard: View {
         }
         .background(Color(uiColor: .secondarySystemGroupedBackground))
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? Color.indigo : .clear, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? Color.blue : .clear, lineWidth: 1.5))
     }
 
     private func addonRow(_ feature: WasherAddons.Feature) -> some View {
@@ -272,7 +248,7 @@ private struct WasherModeCard: View {
                 }
             }
             .font(.body.weight(.medium))
-            .tint(.indigo)
+            .tint(.green)
             .frame(minHeight: 52)
             if choice != nil, feature.paidOptions.count > 1 {
                 Picker("用量", selection: Binding(
@@ -548,13 +524,54 @@ final class WasherOrderState: ObservableObject {
         lastResult = result
     }
 
-    func retryPayment(preferred: String? = nil) async {
-        guard !busy, !orderID.isEmpty, !paymentConfirmed else { return }
-        await refreshCurrentOrder()
-        guard !orderID.isEmpty, canPay, !failed else { return }
-        await loadChannels()
-        if let channel = channels.first(where: { $0.channel == preferred }) ?? channels.first {
+    var canCancel: Bool {
+        !orderID.isEmpty && !verifying && endsAt == nil && currentOrder?.closed != true
+            && currentOrder?.inProgress != true && (currentOrder?.remainTime ?? 0) <= 0
+    }
+
+    func cancelOrder(_ id: String) async {
+        guard !busy, canCancel, id == orderID, let account, account.loggedIn else { return }
+        busy = true
+        stepText = "取消订单…"
+        failed = false
+        waitingForPaymentReturn = false
+        alipayURL = nil
+        alipayTargets = []
+        defer { busy = false; stepText = "" }
+        do {
+            let result = try await UJingAPI.washerCancel(token: account.token, orderID: id)
+            guard orderID == id else { return }
+            guard result.ok else {
+                failed = true
+                message = "取消失败（code \(result.code)）\(result.message)"
+                return
+            }
+            await releaseMachine("已取消")
+            await loadHistory()
+        } catch {
+            verifying = true
+            failed = true
+            message = "取消结果未确认，请刷新订单状态"
+        }
+    }
+
+    func openAlipay() async {
+        guard !busy, canPay, !orderID.isEmpty else { return }
+        let id = orderID
+        if alipayTargets.isEmpty {
+            await refreshCurrentOrder()
+            guard orderID == id, canPay, !failed else { return }
+            await loadChannels()
+            guard let channel = channels.first else { return }
             await prepareAlipay(channel: channel)
+        }
+        guard id == orderID, canPay, !alipayTargets.isEmpty else { return }
+        waitingForPaymentReturn = true
+        AlipayLauncher.openRotating(alipayTargets, attempt: &attempt) { [weak self] _, _, ok in
+            guard let self, self.orderID == id else { return }
+            self.waitingForPaymentReturn = ok
+            self.failed = !ok
+            self.message = ok ? "" : "无法打开支付宝，请检查是否已安装"
         }
     }
 
@@ -663,6 +680,9 @@ final class WasherOrderState: ObservableObject {
             )
             guard result.ok || result.code == 1703 else {
                 message = "下单失败（code \(result.code)）：\(result.message)"
+                if result.code == 1729, await UJingAPI.refreshWasherVersion() {
+                    message = "下单失败（1729），已更新 U净 版本参数，请核对订单后重新下单"
+                }
                 failed = true
                 return
             }
@@ -769,7 +789,7 @@ final class WasherOrderState: ObservableObject {
                 if let target = candidates.first {
                     alipayTargets = candidates
                     alipayURL = target
-                    message = "订单已创建，点「用支付宝支付」完成付款。"
+                    message = "订单已创建，点「支付宝支付」完成付款。"
                     failed = false
                 } else {
                     message = "订单已创建，但支付参数里没有可用的唤起信息。"

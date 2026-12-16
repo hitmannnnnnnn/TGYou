@@ -15,7 +15,33 @@ enum UJingAPI {
 
     static let appVersion = "2.4.14"
     // 仅洗衣通道跟进 U净 公开版本，其他通道沿用已有配置。
-    static let washerVersion = "2.4.21"
+    private static let versionKey = "ujing.washer.version"
+    static func newerVersion(_ value: String, than current: String) -> Bool {
+        value.range(of: #"^[0-9]{1,3}\.[0-9]{1,3}\.[0-9]{1,3}$"#, options: .regularExpression) != nil
+            && value.compare(current, options: .numeric) == .orderedDescending
+    }
+
+    static var washerVersion: String {
+        let base = "2.4.21"
+        let cached = UserDefaults.standard.string(forKey: versionKey) ?? ""
+        return newerVersion(cached, than: base) ? cached : base
+    }
+
+    // 仅在服务端明确拒绝版本时查询公开元数据，不携带账户或订单。
+    static func refreshWasherVersion() async -> Bool {
+        guard let url = URL(string: "https://itunes.apple.com/lookup?id=1142157881&country=cn") else { return false }
+        let session = URLSession(configuration: .ephemeral)
+        defer { session.finishTasksAndInvalidate() }
+        guard let (data, response) = try? await session.data(for: URLRequest(url: url, timeoutInterval: 6)),
+              (response as? HTTPURLResponse)?.statusCode == 200,
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let item = (json["results"] as? [[String: Any]])?.first,
+              item["trackId"] as? Int == 1142157881,
+              let version = item["version"] as? String, newerVersion(version, than: washerVersion)
+        else { return false }
+        UserDefaults.standard.set(version, forKey: versionKey)
+        return true
+    }
     static let weexVersion = "1.1.68"
     static let mobileBrand = "HUAWEI"
     static let mobileModel = "HBN-AL00"
@@ -300,6 +326,14 @@ enum UJingAPI {
     }
 
     /// 下单。字段名与上游一致：type 1=洗衣机 2=烘干机。
+    static func washerCancel(token: String, orderID: String) async throws -> UJingResult {
+        guard let id = Int64(orderID), id > 0, String(id) == orderID else {
+            throw UJingError.message("订单号无效", code: -1)
+        }
+        return try await call(method: "POST", path: "orders/\(orderID)/cancel",
+                              appCode: codeWasher, token: token, body: ["orderId": orderID])
+    }
+
     static func washerCreateOrder(
         token: String, body: [String: Any]
     ) async throws -> UJingResult {

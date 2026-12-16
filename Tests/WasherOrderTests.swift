@@ -21,8 +21,25 @@ final class WasherOrderTests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testCancellationBeforeAndAfterPayment() {
+        // 合成状态，不向平台发送请求。
+        let state = WasherOrderState()
+        XCTAssertFalse(state.canCancel)
+        state.orderID = "123"
+        XCTAssertTrue(state.canCancel)
+        state.paymentConfirmed = true
+        XCTAssertTrue(state.canCancel)
+        XCTAssertFalse(state.canPay)
+        state.endsAt = Date().addingTimeInterval(300)
+        XCTAssertFalse(state.canCancel)
+    }
+
     func testWasherVersion() {
-        XCTAssertEqual(UJingAPI.headers(appCode: UJingAPI.codeWasher, token: "", h5: false)["x-app-version"], "2.4.21")
+        XCTAssertEqual(UJingAPI.headers(appCode: UJingAPI.codeWasher, token: "", h5: false)["x-app-version"], UJingAPI.washerVersion)
+        XCTAssertTrue(UJingAPI.newerVersion("2.4.100", than: "2.4.21"))
+        XCTAssertFalse(UJingAPI.newerVersion("2.4.9", than: "2.4.21"))
+        XCTAssertFalse(UJingAPI.newerVersion("3.0.0-beta", than: "2.4.21"))
     }
 
     // MARK: - 扫码
