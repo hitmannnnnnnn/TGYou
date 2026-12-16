@@ -11,7 +11,6 @@ struct PowerView: View {
     @State private var password: String = ""
     @State private var hourly = true
     @Environment(\.scenePhase) private var scenePhase
-    @State private var paymentLaunchFailed = false
 
     var body: some View {
         Group {
@@ -26,11 +25,6 @@ struct PowerView: View {
         .task(id: scenePhase) { if scenePhase == .active { await model.refreshIfDue() } }
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
             if scenePhase == .active { Task { await model.refreshIfDue() } }
-        }
-        .alert("无法打开企业微信", isPresented: $paymentLaunchFailed) {
-            Button("好", role: .cancel) {}
-        } message: {
-            Text("请确认已安装企业微信。当前客户端可能不支持从外部打开指定网页，请通过学校官方入口缴费。")
         }
         .navigationTitle("宿舍电费")
         .navigationBarTitleDisplayMode(.inline)
@@ -63,9 +57,7 @@ struct PowerView: View {
                 SecureField("密码", text: $password)
                     .textContentType(.password)
             } header: {
-                Text("缴费平台账户")
-            } footer: {
-                Text("账号密码只保存在本机（Keychain 保护的密钥加密），用于换取 70 天有效的会话凭证。")
+                Text("电费查询账户")
             }
 
             if let error = model.errorText {
@@ -97,11 +89,6 @@ struct PowerView: View {
 
     private var bindingView: some View {
         List {
-            Section("选择宿舍") {
-                Text("按顺序选择校区 → 楼栋 → 楼层 → 房间，选完会自动读表。")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
 
             if let error = model.errorText {
                 Section {
@@ -209,19 +196,6 @@ struct PowerView: View {
 
             trendSection
 
-            Section {
-                Button { launch(WeComPaymentLink.launchURL) } label: {
-                    Label("校园一卡通", systemImage: "creditcard")
-                }
-                Button { launch(WeComPaymentLink.hallURL) } label: {
-                    Label("打开学校缴费大厅", systemImage: "arrow.up.forward.app")
-                }
-            } header: {
-                Text("企业微信缴费")
-            } footer: {
-                Text("若未跳转，请在企业微信的天津工业大学工作台打开校园一卡通。")
-            }
-
             if let error = model.errorText {
                 Section {
                     Label(error, systemImage: "exclamationmark.triangle")
@@ -246,12 +220,6 @@ struct PowerView: View {
         }
     }
 
-    private func launch(_ url: URL) {
-        UIApplication.shared.open(url) { accepted in
-            if !accepted { paymentLaunchFailed = true }
-        }
-    }
-
     @ViewBuilder
     private var trendSection: some View {
         let points = PowerTrend.hourly(model.history, deviceCode: model.config.deviceCode)
@@ -262,7 +230,7 @@ struct PowerView: View {
             }.pickerStyle(.segmented)
             if hourly {
                 if points.isEmpty {
-                    Text("取得两次相隔约一小时的读数后显示用电趋势。")
+                    Text("暂无用电趋势")
                         .font(.footnote).foregroundStyle(.secondary)
                 } else {
                     Chart(points) { item in
@@ -283,7 +251,7 @@ struct PowerView: View {
                     }
                 }
             } else if model.dailyUsage.isEmpty {
-                Text("暂无可计算的每日用电记录。").foregroundStyle(.secondary)
+                Text("暂无每日用电记录").foregroundStyle(.secondary)
             } else {
                 Chart(Array(model.dailyUsage.suffix(14))) { item in
                     LineMark(x: .value("日期", Date(timeIntervalSince1970: Double(item.dayStart) / 1000)),
@@ -308,8 +276,6 @@ struct PowerView: View {
             }
         } header: {
             Text("用电趋势")
-        } footer: {
-            Text("每小时尝试自动读表，后台更新由系统安排。按剩余电量变化估算，余额上涨不计入用电。")
         }
     }
 

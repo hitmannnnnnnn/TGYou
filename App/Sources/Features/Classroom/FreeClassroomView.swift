@@ -262,16 +262,8 @@ struct FreeClassroomView: View {
             Section {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text(slow ? "教务响应较慢，仍在查询…" : "正在查询…")
+                    Text(slow ? "正在重新查询…" : "正在查询…")
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("停止等待") {
-                        requestID = UUID()
-                        loading = false
-                        fetchedAt = nil
-                        page = FreeClassroom.Page()
-                        message = "已停止等待，下拉可重新查询"
-                    }.buttonStyle(.borderless)
                 }
                 .task(id: requestID) {
                     try? await Task.sleep(for: .seconds(4))

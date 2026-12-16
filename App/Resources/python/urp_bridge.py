@@ -2913,17 +2913,30 @@ def classroom_buildings(base_url: str = ""):
     }, ensure_ascii=False)
 
 
+# 桥接调用和全天分批查询线程共享同一轮截止时间，其他教务业务不受影响。
+import threading as _classroom_threads
+_classroom_clock = _classroom_threads.local()
+
+
 def _classroom_request(sess, method, url, diag, stage, **options):
     """只记录请求阶段、耗时和字节数，不记录 Cookie、账号、正文或完整 URL。"""
     started = time.perf_counter()
     event = {"stage": stage}
     try:
+        budget = getattr(_classroom_clock, "budget", None)
+        if budget:
+            remaining = budget["end"] - time.monotonic()
+            if remaining <= 0:
+                raise TimeoutError()
+            options["timeout"] = min(options.get("timeout", 30), remaining)
         response = getattr(sess, method)(url, **options)
         event.update(status=response.status_code, decoded_bytes=len(response.content))
         return response
     except Exception as error:
         event["error_type"] = type(error).__name__
         if isinstance(error, TimeoutError):
+            if budget:
+                budget["expired"] = True
             raise TimeoutError("教务响应超时（%s）" % stage) from error
         raise
     finally:
@@ -3391,7 +3404,10 @@ def _fetch_classroom_day(base, building, date, week, term):
             for cookie in context["session"].cookies:
                 session.cookies.set_cookie(copy(cookie))
             return {"session": session, "html": context["html"]}
-        with ThreadPoolExecutor(max_workers=3) as pool:
+        budget = getattr(_classroom_clock, "budget", None)
+        def setup():
+            _classroom_clock.budget = budget
+        with ThreadPoolExecutor(max_workers=3, initializer=setup) as pool:
             for first in (2, 5, 8):
                 batch = [pool.submit(query, n, isolated()) for n in range(first, first + 3)]
                 for future in batch:
@@ -3422,6 +3438,25 @@ def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str 
                               week: int = 0, page: int = 1, local_filter: bool = False,
                               periods: str = "", term: str = "", full_day: bool = False):
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
+    args = (base_url, building, date, period, week, page, local_filter, periods, term, full_day)
+    # 仅对只读查询重试一次。首轮超时时放弃部分结果，重新核验校区。
+    for attempt in range(2):
+        budget = {"end": time.monotonic() + (4 if attempt == 0 else 12), "expired": False}
+        _classroom_clock.budget = budget
+        try:
+            result = _classroom_once(*args)
+        finally:
+            _classroom_clock.budget = None
+        if not budget["expired"] and time.monotonic() < budget["end"]:
+            return result
+        if attempt:
+            if not budget["expired"]:
+                return result
+            return json.dumps({"ok": False, "date": date, "note": "教务响应超时，请下拉重试"}, ensure_ascii=False)
+        _SESSIONS.get(_norm_base(base_url), {}).pop("classroom_position", None)
+
+
+def _classroom_once(base_url, building, date, period, week, page, local_filter, periods, term, full_day):
     if local_filter:
         campus, _ = _classroom_split_building(building)
         building = (campus or "02") + "|"

@@ -33,6 +33,12 @@ struct ShowerView: View {
                         .foregroundStyle(.secondary)
                 }
             } else {
+                Section {
+                    LabeledContent("余额") {
+                        Text(account.balanceText)
+                            .font(.title.bold().monospacedDigit()).foregroundStyle(.primary)
+                    }
+                }
                 storeSection
                 codeSection
                 failureSection
@@ -92,8 +98,6 @@ struct ShowerView: View {
             }
         } header: {
             Text("澡堂")
-        } footer: {
-            Text("选好澡堂，再用下面的用水码激活；激活按小时从余额扣费。")
         }
     }
 
@@ -144,8 +148,6 @@ struct ShowerView: View {
             }
         } header: {
             Text("用水码")
-        } footer: {
-            Text("用水码是 6 位数字，平台只存 8 位内部码；设置成功后上面显示的是服务端返回的那个。")
         }
     }
 
@@ -262,6 +264,7 @@ struct ShowerView: View {
         loading = true
         failures = []
         let token = account.token
+        async let balanceResponse = try? UJingAPI.balance(token: token)
         var subject = account.serviceSubjectID
 
         var storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
@@ -309,6 +312,15 @@ struct ShowerView: View {
 
         if selected == nil, !stores.latestStoreID.isEmpty {
             selected = stores.stores.first { $0.id == stores.latestStoreID }
+        }
+        if let response = await balanceResponse, let balance = UJingModels.balance(response),
+           store.account().token == token, account.token == token {
+            account.balanceFen = balance.totalFen
+            store.updateAccount { value in
+                guard value.token == token else { return }
+                value.balanceFen = balance.totalFen
+                value.balanceAt = Int64(Date().timeIntervalSince1970 * 1000)
+            }
         }
         loading = false
     }

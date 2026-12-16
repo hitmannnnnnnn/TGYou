@@ -1016,6 +1016,23 @@ with patch.object(requests, "_build_opener", return_value=transport):
     except TimeoutError:
         pass
 slow = Mock()
+# 合成超时：首次卡住后重新请求，连续超时不会无限刷新。
+def simulated_query(*args):
+    try:
+        urp_bridge._classroom_request(slow, "get", "https://example.edu", {}, "日期页", timeout=30)
+        return '{"ok":true}'
+    except TimeoutError:
+        return '{"ok":false}'
+
+for retry_ok in (True, False):
+    slow.get.reset_mock()
+    slow.get.side_effect = [TimeoutError(), Mock(status_code=200, content=b"") if retry_ok else TimeoutError()]
+    with patch.object(urp_bridge, "_classroom_once", side_effect=simulated_query):
+        refreshed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu"))
+    assert refreshed["ok"] == retry_ok and slow.get.call_count == 2
+    assert 0 < slow.get.call_args_list[0].kwargs["timeout"] <= 4
+    assert 0 < slow.get.call_args_list[1].kwargs["timeout"] <= 12
+slow.get.reset_mock()
 slow.get.side_effect = TimeoutError("synthetic timeout")
 timing = {}
 try:
