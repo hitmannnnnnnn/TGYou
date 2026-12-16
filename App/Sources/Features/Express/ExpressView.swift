@@ -164,13 +164,8 @@ struct ExpressView: View {
                 .labelsHidden()
                 .disabled(state.busy)
             }
-            Section {
-                NavigationLink {
-                    ExpressTrackingView(state: state, suggestedCarrier: state.platform == .jd ? .jd : state.platform == .sf ? .sf : nil)
-                } label: {
-                    Label("查物流", systemImage: "shippingbox")
-                }
-                if state.platform == .jd {
+            if state.platform == .jd {
+                Section {
                     Link(destination: URL(string: "https://order.m.jd.com/center/list.action")!) {
                         Label("京东我的订单", systemImage: "arrow.up.right.square")
                     }
