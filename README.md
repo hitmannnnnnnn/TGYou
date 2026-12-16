@@ -6,7 +6,6 @@
 
 <p align="center">
   天津工业大学非官方 iPhone 校园助手<br>
-  查下一节课，找自习教室，安排一天的校园生活。
 </p>
 
 <p align="center">
@@ -15,13 +14,6 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-7655C9" alt="MIT License"></a>
 </p>
 
-<p align="center">
-  <a href="#主要功能">主要功能</a> ·
-  <a href="#安装与使用">安装与使用</a> ·
-  <a href="docs/BUILD.md">开发指南</a> ·
-  <a href="https://github.com/hitmannnnnnnn/TGYou/issues">反馈问题</a> ·
-  <a href="#致谢">致谢</a>
-</p>
 
 ## 主要功能
 
@@ -66,7 +58,7 @@
 
 TGYou 采用纯客户端架构，手机直接访问学校和第三方平台。课表、设置和缓存保存在本机，教务密码经加密保存，密钥由 iOS 钥匙串管理。U净 和快递平台等服务需要单独登录。
 
-提交 [Issue](https://github.com/hitmannnnnnnn/TGYou/issues) 时，请注明设备型号、系统版本和复现步骤。截图请遮挡学号、手机号及取件码，切勿上传密码、登录凭证或原始抓包文件。
+提交 [Issue](https://github.com/hitmannnnnnnn/TGYou/issues) 时，请注明设备型号、系统版本和复现步骤。
 
 ## 致谢
 
