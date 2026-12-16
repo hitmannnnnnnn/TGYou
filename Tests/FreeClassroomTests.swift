@@ -7,6 +7,20 @@ import XCTest
 /// （真机截图确认教务给的是「节次 → 一串空闲教室(容量)」）。只验证 Swift 这一侧，
 /// 解析器对缺字段一律宽容，且绝不把「解析失败」显示成「没有教室」。
 final class FreeClassroomTests: XCTestCase {
+    func testEveningCutoffOnlyAppliesToCurrentDay() throws {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = try XCTUnwrap(TimeZone(identifier: "Asia/Shanghai"))
+        let cutoff = try XCTUnwrap(calendar.date(from: DateComponents(year: 2026, month: 12, day: 16, hour: 20, minute: 10)))
+        let today = calendar.startOfDay(for: cutoff)
+        XCTAssertFalse(FreeClassroom.dayEnded(today, now: cutoff.addingTimeInterval(-1), calendar: calendar))
+        XCTAssertTrue(FreeClassroom.dayEnded(today, now: cutoff, calendar: calendar))
+        for offset in [-1, 1, 2, 3] {
+            let date = try XCTUnwrap(calendar.date(byAdding: .day, value: offset, to: today))
+            XCTAssertFalse(FreeClassroom.dayEnded(date, now: cutoff, calendar: calendar))
+            XCTAssertEqual(FreeClassroom.dayOffset(date, from: cutoff, calendar: calendar), offset)
+        }
+    }
+
 
     private func parse(_ raw: String) throws -> FreeClassroom.Page {
         try FreeClassroomRepository.parse(raw)

@@ -762,6 +762,11 @@ with patch.object(urp_bridge, "_fetch_classroom_selection", side_effect=syntheti
 assert day_result["ok"] and operation.call_count == 10
 assert [s["period"] for s in day_result["sections"] if s["rooms"]] == [1,3,7]
 assert all(call.args[1] == "02|" for call in operation.call_args_list)
+with patch.object(urp_bridge, "_fetch_classroom_selection", side_effect=synthetic_day_selection) as operation, patch.object(urp_bridge, "_save_cookies"):
+    scoped_day = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", "02|synthetic", "2026-12-09",
+        week=15, term="2026-2027-1-1", full_day=True, local_filter=False))
+assert scoped_day["ok"] and operation.call_count == 10
+assert all(call.args[1] == "02|synthetic" for call in operation.call_args_list)
 def synthetic_day_failure(*args):
     if args[3] == "4":
         return json.dumps({"ok":False,"note":"合成第四节失败"})
@@ -894,7 +899,7 @@ if (fixtures / "classroom_catalog_ui.json").exists():
     synthetic_sections = [{"period":1,"rooms":[{"room":"合成未知教室","capacity":10},
         {"room":"3C302","capacity":9999},{"room":"117","capacity":160}]}]
     assert urp_bridge._classroom_assign_catalog(synthetic_sections,"01") == 2
-    assert len(synthetic_sections[0]["rooms"]) == 1
+    assert [r["building"] for r in synthetic_sections[0]["rooms"]] == ["01|54", "01|~pending", "01|~pending"]
     assert synthetic_sections[0]["rooms"][0]["building"] == "01|54"
     # 同楼重复合并；跨楼记录保留在目录，空闲响应归属不明时不分配给任一楼。
     east_sections = urp_bridge.parse_classroom_today_html(tomorrow_page)["sections"]

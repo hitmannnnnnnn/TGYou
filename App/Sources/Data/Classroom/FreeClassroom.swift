@@ -6,6 +6,15 @@ import Foundation
 /// 表格两列：「节次 | 空闲教室」，单元格里是一串 `C419 (84),C417 (84)`。
 /// 也就是说服务端直接给的是**空闲**教室，界面不需要再做「占用/空闲」的猜测。
 enum FreeClassroom {
+    static func dayOffset(_ date: Date, from now: Date, calendar: Calendar = .current) -> Int {
+        calendar.dateComponents([.day], from: calendar.startOfDay(for: now),
+                                to: calendar.startOfDay(for: date)).day ?? Int.max
+    }
+
+    static func dayEnded(_ date: Date, now: Date, calendar: Calendar = .current) -> Bool {
+        calendar.isDate(date, inSameDayAs: now)
+            && calendar.component(.hour, from: now) * 60 + calendar.component(.minute, from: now) >= 1210
+    }
 
     /// 一个教室 + 它的座位数
     struct Entry: Identifiable, Hashable, Codable {

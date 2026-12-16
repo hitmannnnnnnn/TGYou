@@ -3129,7 +3129,10 @@ def _classroom_assign_catalog(sections, campus):
                         for candidate in candidates) else "教室归属待确认"
                     rooms.append(dict(room, building="", building_name=label, campus=campus))
                 else:
+                    # 保留实时记录，按节次单列，不能把同名教室跨节合并或猜测归属。
                     excluded.add(room["room"])
+                    rooms.append(dict(room, building=campus + "|~pending",
+                                      building_name="待确认楼栋", campus=campus))
                 continue
             candidate = candidates[0]
             rooms.append(dict(room, building=candidate["building"],
@@ -3137,7 +3140,7 @@ def _classroom_assign_catalog(sections, campus):
         unique = {}
         pending = []
         for room in rooms:
-            if not room["building"]:
+            if not room["building"] or room["building"].endswith("|~pending"):
                 pending.append(room)
             else:
                 unique.setdefault((room["building"], room["room"], normalized_capacity(room["capacity"])), room)
@@ -3247,8 +3250,6 @@ def fetch_free_classroom(base_url: str = "", building: str = "", date: str = "",
         if local_filter:
             excluded = _classroom_assign_catalog(parsed["sections"], campus)
             diag["catalog_excluded_names"] = excluded
-            if excluded:
-                notes.append("结果不完整：%d个名称归属不明、重名或容量变化，未参与楼栋筛选" % excluded)
         if building_errors:
             notes.append("教学楼列表加载失败（%s）" % "；".join(building_errors))
         current = next((item["name"] for item in buildings
@@ -3384,13 +3385,13 @@ def _fetch_classroom_selection(base, building, date, periods, week, term, contex
 
 
 def _fetch_classroom_day(base, building, date, week, term):
-    """明确学期获取十个单节整校区结果，全部成功后才交付全天快照。"""
+    """按所选楼栋查询十个单节，全部成功后才交付全天快照。"""
     context, sections, buildings, canonical, diag = {}, [], {}, {}, []
     def query(period, local):
         return json.loads(_fetch_classroom_selection(base, building, date, str(period), week, term, local))
 
     def results():
-        # 首节校验登录和学期。之后每批最多三节，各自分页，按节次合并。
+        # 首节校验登录和学期。之后最多并发三节，各自分页，按节次合并。
         yield query(1, context)
         if "html" not in context:
             for period in range(2, 11):
@@ -3408,10 +3409,14 @@ def _fetch_classroom_day(base, building, date, week, term):
         def setup():
             _classroom_clock.budget = budget
         with ThreadPoolExecutor(max_workers=3, initializer=setup) as pool:
-            for first in (2, 5, 8):
-                batch = [pool.submit(query, n, isolated()) for n in range(first, first + 3)]
-                for future in batch:
+            # 不等待上一批最慢的分页。始终按节次交付，失败即取消排队任务。
+            pending = [pool.submit(query, n, isolated()) for n in range(2, 11)]
+            try:
+                for future in pending:
                     yield future.result()
+            finally:
+                for future in pending:
+                    future.cancel()
 
     from contextlib import closing
     with closing(results()) as stream:
@@ -3441,7 +3446,7 @@ def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str 
     args = (base_url, building, date, period, week, page, local_filter, periods, term, full_day)
     # 仅对只读查询重试一次。首轮超时时放弃部分结果，重新核验校区。
     for attempt in range(2):
-        budget = {"end": time.monotonic() + (4 if attempt == 0 else 12), "expired": False}
+        budget = {"end": time.monotonic() + (4 if attempt == 0 or full_day else 12), "expired": False}
         _classroom_clock.budget = budget
         try:
             result = _classroom_once(*args)

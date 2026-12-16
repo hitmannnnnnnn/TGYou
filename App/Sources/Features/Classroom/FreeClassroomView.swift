@@ -64,6 +64,13 @@ struct FreeClassroomView: View {
     @State private var showingPeriods = false
     @State private var rowsByBuilding: [String: [FreeClassroom.RoomRow]] = [:]
     @State private var availablePeriods: Set<Int> = []
+    private static let catalog: [FreeClassroom.Building] = {
+        struct Catalog: Decodable { let buildings: [FreeClassroom.Building] }
+        guard let url = Bundle.main.url(forResource: "classroom_catalog", withExtension: "json", subdirectory: "python"),
+              let data = try? Data(contentsOf: url),
+              let catalog = try? JSONDecoder().decode(Catalog.self, from: data) else { return [] }
+        return catalog.buildings.filter { !["01|100", "02|200"].contains($0.value) }
+    }()
     @State private var savedBuildings: [FreeClassroom.Building] = []
 
     var body: some View {
@@ -72,7 +79,7 @@ struct FreeClassroomView: View {
         }
         .navigationTitle(page.needsLogin ? "重新登录" : "空闲教室")
         .navigationBarTitleDisplayMode(.inline)
-        // 日期、校区和登录变化查询；模式、楼栋和节次仅筛选完整快照。
+        // 近三天复用校区快照，其他日期按楼栋查询。
         .task(id: reloadKey) { await load() }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) {
             clock = $0
@@ -196,11 +203,11 @@ struct FreeClassroomView: View {
         } header: {
             Text("条件")
         } footer: {
-            if let fetchedAt {
+            if let fetchedAt, !dayEnded {
                 Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened)) · 缓存1小时")
             }
             if isSportsCategory {
-                Text("\(dateText) · 体育场")
+                Text("\(dateText) · \(buildingName)")
                 Text("按原始节次列出记录。")
             } else {
                 Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty || !missingPeriods.isEmpty ? "" : " · \(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
@@ -305,6 +312,14 @@ struct FreeClassroomView: View {
                         .font(.caption2)
                         .foregroundStyle(.tertiary)
                 }
+                if !dayEnded && !page.querySucceeded {
+                    Button("重新查询") { forceNextQuery = true; cacheRefreshRevision += 1 }
+                }
+            }
+        } else if page.querySucceeded && !page.sections.isEmpty && (isSportsCategory ? sportsSections.isEmpty : rows.isEmpty) {
+            Section {
+                Text(query.isEmpty ? "所选条件下暂无空闲教室" : "未找到匹配的教室")
+                    .foregroundStyle(.secondary)
             }
         }
     }
@@ -377,7 +392,7 @@ struct FreeClassroomView: View {
 
     // MARK: - 数据
 
-    private var isSportsCategory: Bool { buildingValue.hasSuffix("|~sports") }
+    private var isSportsCategory: Bool { buildingValue.contains("|~") }
 
     // 未确认记录没有物理教室身份，按原始节次展示，不跨节次拼接成一间教室。
     private var sportsSections: [FreeClassroom.Section] {
@@ -401,7 +416,8 @@ struct FreeClassroomView: View {
     }
 
     private var buildingOptions: [FreeClassroom.Building] {
-        return savedBuildings.filter { $0.campus == campusValue }
+        let scoped = savedBuildings.filter { $0.campus == campusValue }
+        return scoped.isEmpty ? Self.catalog.filter { $0.campus == campusValue } : scoped
     }
 
     private var roomGroups: [RoomGroup] {
@@ -426,8 +442,23 @@ struct FreeClassroomView: View {
         return room.uppercased().contains(key)
     }
 
+    private var dayEnded: Bool { FreeClassroom.dayEnded(effectiveDate, now: clock) }
+
+    private var usesCustomSearch: Bool {
+        day == .custom && !(0...2).contains(FreeClassroom.dayOffset(effectiveDate, from: clock))
+    }
+
+    private var queryBuilding: String {
+        if usesCustomSearch {
+            let selected = FreeClassroom.selectedBuilding(in: buildingOptions.filter { !$0.value.contains("~") },
+                                                          campus: campusValue, current: buildingValue)
+            if !selected.isEmpty { return selected }
+        }
+        return campusValue + "|"
+    }
+
     private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(campusValue)|\(customWeek)|\(queryTerm.xnm)|\(queryTerm.term)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
+        "\(day.rawValue)|\(effectiveDateText)|\(queryBuilding)|\(dayEnded)|\(customWeek)|\(queryTerm.xnm)|\(queryTerm.term)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
     }
 
     private var effectiveDate: Date {
@@ -488,8 +519,19 @@ struct FreeClassroomView: View {
         guard !page.needsLogin else { return }
         message = ""
         let target = effectiveDateText
-        let building = campusValue + "|"
-        let custom = day == .custom
+        if !buildingOptions.contains(where: { $0.value == buildingValue }) || (usesCustomSearch && isSportsCategory) {
+            buildingValue = FreeClassroom.selectedBuilding(in: buildingOptions.filter { !$0.value.contains("~") },
+                                                           campus: campusValue, current: "")
+        }
+        if dayEnded {
+            fetchedAt = nil
+            rowsByBuilding = [:]
+            availablePeriods = []
+            page = FreeClassroom.Page(note: "今天已经结束啦，暂时无法查询")
+            return
+        }
+        let building = queryBuilding
+        let custom = usesCustomSearch
         let term = custom ? "\(queryTerm.xnm)-\(queryTerm.xnm + 1)-\(queryTerm.term)-1" : ""
         // -1隔离旧版仅查询组合节次的快照，避免把不完整状态用于全天格子。
         let period = custom ? -1 : 0
@@ -497,7 +539,7 @@ struct FreeClassroomView: View {
         let requestedPage = 1
         let requestIdentity = reloadKey
         let cacheKey = ClassroomQueryCache.Key(school: model.settings.baseUrl,
-            account: model.settings.account, campus: campusValue, date: target,
+            account: model.settings.account, campus: building, date: target,
             period: period, week: custom ? week : 0, page: requestedPage, term: term)
         let force = forceRefresh || forceNextQuery
         forceNextQuery = false
@@ -516,13 +558,14 @@ struct FreeClassroomView: View {
                     try Task.checkCancellation()
                     return try await Task.detached(priority: .userInitiated) {
                         try FreeClassroomRepository().fetch(building: building, date: target,
-                            period: 0, week: week, page: requestedPage, localFilter: true, term: term, fullDay: custom)
+                            period: 0, week: week, page: requestedPage, localFilter: !custom, term: term, fullDay: custom)
                     }.value
                 }
             }
             guard requestID == id, !Task.isCancelled, requestIdentity == reloadKey else { return }
             fetchedAt = prepared.page.querySucceeded && !prepared.page.sections.isEmpty ? prepared.fetchedAt : nil
-            if !prepared.buildings.isEmpty { savedBuildings = prepared.buildings }
+            let options = prepared.buildings.filter { !custom || !$0.value.contains("|~") }
+            if !options.isEmpty { savedBuildings = options }
             rowsByBuilding = prepared.rowsByBuilding
             availablePeriods = Set(prepared.page.periods)
             page = prepared.page
