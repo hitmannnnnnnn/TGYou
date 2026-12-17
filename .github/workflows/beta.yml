@@ -1,11 +1,13 @@
 name: TestFlight external
 on:
+  schedule:
+    - cron: '23 * * * *'
   workflow_dispatch:
     inputs:
       mode:
         description: 操作
         type: choice
-        options: [inspect, expire, prepare, distribute]
+        options: [inspect, expire, prepare, distribute, publish]
         default: inspect
       builds:
         description: 指定构建号，停用多个时用逗号分隔
@@ -16,7 +18,7 @@ permissions:
 concurrency: tgyou-beta-management
 jobs:
   beta:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || vars.TGYOU_PUBLIC_BETA_BUILD != '')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -28,8 +30,10 @@ jobs:
           KID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISS: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
-          BETA_MODE: ${{ inputs.mode }}
-          BUILDS: ${{ inputs.builds }}
+          BETA_MODE: ${{ inputs.mode || 'publish' }}
+          BUILDS: ${{ inputs.builds || vars.TGYOU_PUBLIC_BETA_BUILD }}
+          BETA_VERSION: ${{ vars.TGYOU_PUBLIC_BETA_VERSION }}
+          BETA_UNTIL: ${{ vars.TGYOU_PUBLIC_BETA_UNTIL }}
         run: |
           set -eu
           umask 077

@@ -2,6 +2,46 @@ def manage_beta(app)
   builds = api("builds?filter[app]=#{app}&limit=200")
   groups = api("betaGroups?filter[app]=#{app}&limit=200")
   external = groups.reject { |g| g['attributes']['isInternalGroup'] }
+  if ENV['BETA_MODE']=='publish'
+    # 定时发布只处理已指定的那一版，审核资料由负责人在苹果后台填写。
+    if ENV['GITHUB_EVENT_NAME']=='schedule'
+      require 'time'
+      return if Time.now.utc > Time.iso8601(ENV.fetch('BETA_UNTIL'))
+    end
+    group=external.find { |g| g['attributes']['name']=='TGYou 外部测试' } or abort '未找到外测组'
+    return if group['attributes']['publicLinkEnabled']
+    # 已经手动关闭的链接不可再次自动开放。
+    return unless group['attributes']['publicLink'].to_s.empty?
+    selected=builds.select { |b| b['attributes']['version']==ENV.fetch('BUILDS') }
+    abort '找不到唯一构建' unless selected.size==1
+    build=selected.first
+    a=build.fetch('attributes')
+    return if a['expired'] || a['processingState']!='VALID' || a['buildAudienceType']!='APP_STORE_ELIGIBLE'
+    id=build.fetch('id')
+    version=api("builds/#{id}/preReleaseVersion")['attributes']['version']
+    abort '目标版本不一致' unless version==ENV.fetch('BETA_VERSION')
+    path="betaGroups/#{group.fetch('id')}"
+    members=api("#{path}/builds?limit=200").reject { |b| b['attributes']['expired'] }
+    abort '外测组构建不匹配' unless members.map { |b| b['id'] }==[id]
+    state=api("builds/#{id}/buildBetaDetail")['attributes']['externalBuildState']
+    puts "BETA external_state=#{state}"
+    if state=='READY_FOR_BETA_SUBMISSION'
+      review=api("apps/#{app}/betaAppReviewDetail")['attributes']
+      return unless review['demoAccountRequired']==true &&
+        %w[contactFirstName contactLastName contactEmail contactPhone demoAccountName demoAccountPassword].all? { |k| !review[k].to_s.strip.empty? }
+      return unless api("apps/#{app}/betaAppLocalizations").any? { |l| %w[feedbackEmail description].all? { |k| !l['attributes'][k].to_s.strip.empty? } }
+      result=api('betaAppReviewSubmissions',{type:'betaAppReviewSubmissions',relationships:{build:{data:{type:'builds',id:id}}}})
+      puts "BETA submitted=#{result['attributes']['betaReviewState']}"
+      return
+    end
+    return unless %w[BETA_APPROVED READY_FOR_BETA_TESTING IN_BETA_TESTING].include?(state)
+    review=api("builds/#{id}/betaAppReviewSubmission")
+    return unless review && review['attributes']['betaReviewState']=='APPROVED'
+    result=api(path,{type:'betaGroups',id:group['id'],attributes:{publicLinkEnabled:true}},Net::HTTP::Patch)
+    abort '未能开放链接' unless result['attributes']['publicLinkEnabled']
+    puts "BETA public_link=#{result['attributes']['publicLink']}"
+    return
+  end
   puts "BETA groups=#{groups.size} external=#{external.size}"
   builds.each do |b|
     a=b.fetch('attributes')
