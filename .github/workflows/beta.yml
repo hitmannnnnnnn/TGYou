@@ -1,0 +1,44 @@
+name: TestFlight external
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 操作
+        type: choice
+        options: [inspect, expire, distribute]
+        default: inspect
+      builds:
+        description: 指定构建号，停用多个时用逗号分隔
+        type: string
+        required: false
+permissions:
+  contents: read
+concurrency: tgyou-beta-management
+jobs:
+  beta:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: 核对并管理外部测试
+        env:
+          KID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+          ISS: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+          KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+          BETA_MODE: ${{ inputs.mode }}
+          BUILDS: ${{ inputs.builds }}
+        run: |
+          set -eu
+          umask 077
+          export AUTH="$RUNNER_TEMP/beta.p8"
+          trap 'rm -f "$AUTH"' EXIT
+          if [[ "$KEY" == *"BEGIN PRIVATE KEY"* ]]; then
+            printf '%b\n' "$KEY" > "$AUTH"
+          else
+            printf %s "$KEY" | base64 -d > "$AUTH"
+          fi
+          unset KEY
+          ruby scripts/asc.rb

@@ -75,7 +75,7 @@ jobs:
         run: |
           echo "BUILD=$((243+GITHUB_RUN_NUMBER*100+GITHUB_RUN_ATTEMPT))" >> "$GITHUB_ENV"
           xcodebuild -quiet archive -project TGYou.xcodeproj -scheme TGYou -configuration Release -destination 'generic/platform=iOS' -archivePath build/TGYou.xcarchive CURRENT_PROJECT_VERSION=$((243+GITHUB_RUN_NUMBER*100+GITHUB_RUN_ATTEMPT))
-      - name: 签名验证、上传并核对内部测试状态
+      - name: 签名验证、上传并核对外部测试状态
         env:
           KID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISS: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}

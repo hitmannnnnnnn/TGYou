@@ -14,7 +14,7 @@ mv "$AUTH.clean" "$AUTH"
 test -s "$AUTH"
 python3 - <<'PY'
 import os,plistlib
-plistlib.dump(dict(method='app-store-connect',teamID=os.environ['TEAM'],signingStyle='manual',signingCertificate='Apple Distribution',provisioningProfiles=dict(line.strip().split('=') for line in open(os.environ['PROFILES'])),manageAppVersionAndBuildNumber=False,testFlightInternalTestingOnly=True),open('options.plist','wb'))
+plistlib.dump(dict(method='app-store-connect',teamID=os.environ['TEAM'],signingStyle='manual',signingCertificate='Apple Distribution',provisioningProfiles=dict(line.strip().split('=') for line in open(os.environ['PROFILES'])),manageAppVersionAndBuildNumber=False,testFlightInternalTestingOnly=False),open('options.plist','wb'))
 PY
 xcodebuild -exportArchive -archivePath build/TGYou.xcarchive -exportPath build/export -exportOptionsPlist options.plist
 
@@ -28,4 +28,4 @@ xcrun altool --upload-app -f "${ipa[0]}" -t ios --apiKey "$KID" --apiIssuer "$IS
   exit 1
 }
 echo '上传已完成，查询苹果处理结果'
-POLL=1 ruby scripts/asc.rb
+EXTERNAL=1 POLL=1 ruby scripts/asc.rb

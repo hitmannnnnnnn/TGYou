@@ -5,13 +5,13 @@ require 'json'
 def encode(data)
   Base64.urlsafe_encode64(data, padding: false)
 end
-def api(path,body=nil)
+def api(path,body=nil,method=nil)
   now = Time.now.to_i
   jwt = [encode({alg:'ES256',kid:ENV.fetch('KID'),typ:'JWT'}.to_json),encode({iss:ENV.fetch('ISS'),iat:now-10,exp:now+600,aud:'appstoreconnect-v1'}.to_json)].join('.')
   key = OpenSSL::PKey.read(File.read(ENV.fetch('AUTH')))
   sig = OpenSSL::ASN1.decode(key.sign('SHA256',jwt)).value.map{|n| n.value.to_s(2).rjust(32,"\0")}.join
   uri = URI("https://api.appstoreconnect.apple.com/v1/#{path}")
-  req=body ? Net::HTTP::Post.new(uri) : Net::HTTP::Get.new(uri)
+  req=(method || (body ? Net::HTTP::Post : Net::HTTP::Get)).new(uri)
   req['Authorization']="Bearer #{jwt}.#{encode(sig)}"
   if body
     req['Content-Type']='application/json'
@@ -22,12 +22,18 @@ def api(path,body=nil)
     puts "失败 #{JSON.parse(res.body).fetch('errors',[]).map{|e|e['code']}.join(',')}"
   end
   abort "API #{path.split('?').first} HTTP #{res.code}" unless res.is_a?(Net::HTTPSuccess)
+  return if res.code == '204'
   JSON.parse(res.body).fetch('data')
 end
 $stdout.sync=true
 bundle='com.hitman.tgyou'
 app=api("apps?filter[bundleId]=#{bundle}").first or abort '未找到应用'
 puts "App ID #{app.fetch('id')}"
+if ENV['BETA_MODE']
+  require_relative 'beta'
+  manage_beta(app.fetch('id'))
+  exit
+end
 if ENV['POLL']
   80.times do |attempt|
     if attempt%4==0
@@ -56,6 +62,12 @@ if ENV['POLL']
       abort '苹果处理失败' if %w[FAILED INVALID].include?(state)
       if state=='VALID'
         detail=api("builds/#{build['id']}/buildBetaDetail")['attributes']
+        puts "外测 #{detail['externalBuildState']}"
+        if ENV['EXTERNAL'] == '1'
+          abort '仅限内部测试' if a['buildAudienceType']=='INTERNAL_ONLY'
+          abort '需要处理加密声明' if detail['externalBuildState']=='MISSING_EXPORT_COMPLIANCE'
+          exit 0
+        end
         puts "状态 #{detail['internalBuildState']} 构建 #{build['id']}"
         exit 0 if %w[READY_FOR_BETA_TESTING IN_BETA_TESTING].include?(detail['internalBuildState'])
         if %w[PROCESSING_EXCEPTION EXPIRED].include?(detail['internalBuildState'])
