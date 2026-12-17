@@ -5,7 +5,7 @@ on:
       mode:
         description: 操作
         type: choice
-        options: [inspect, expire, distribute]
+        options: [inspect, expire, prepare, distribute]
         default: inspect
       builds:
         description: 指定构建号，停用多个时用逗号分隔

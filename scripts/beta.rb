@@ -21,13 +21,57 @@ def manage_beta(app)
     end
     return
   end
-  abort '未配置分发' unless ENV['BETA_MODE']=='inspect'
+  mode=ENV.fetch('BETA_MODE')
+  abort '无效操作' unless %w[inspect prepare distribute].include?(mode)
+  if mode!='inspect'
+    name='TGYou 外部测试'
+    group=external.find { |g| g['attributes']['name']==name }
+    group ||= api('betaGroups',{type:'betaGroups',attributes:{name:name,isInternalGroup:false,publicLinkEnabled:false},
+      relationships:{app:{data:{type:'apps',id:app}}}})
+    abort '分组类型异常' unless group['attributes']['isInternalGroup']==false
+    puts "BETA external_group_ready=true"
+    locales=api("apps/#{app}/betaAppLocalizations")
+    if locales.empty?
+      api('betaAppLocalizations',{type:'betaAppLocalizations',attributes:{locale:'zh-Hans',
+        description:'TGYou 是面向天津工业大学学生的非官方校园助手，可查看课程表、查询空闲教室和考试安排，并使用桌面小组件。登录需要有效的教务账号。'},
+        relationships:{app:{data:{type:'apps',id:app}}}})
+    end
+  end
   review=api("apps/#{app}/betaAppReviewDetail")['attributes']
   %w[contactFirstName contactLastName contactEmail contactPhone demoAccountRequired demoAccountName demoAccountPassword notes].each do |key|
     puts "BETA #{key}=#{key=='demoAccountRequired' ? review[key] : !review[key].to_s.empty?}"
   end
-  api("apps/#{app}/betaAppLocalizations").each do |loc|
+  locales=api("apps/#{app}/betaAppLocalizations")
+  locales.each do |loc|
     a=loc['attributes']
     puts "BETA locale=#{a['locale']} description=#{!a['description'].to_s.empty?} feedback=#{!a['feedbackEmail'].to_s.empty?}"
   end
+  return unless mode=='distribute'
+  selected=builds.select { |b| b['attributes']['version']==ENV.fetch('BUILDS') }
+  abort '请指定唯一有效构建号' unless selected.size==1
+  build=selected.first
+  id=build.fetch('id')
+  a=build.fetch('attributes')
+  abort '构建不可外测' unless a['processingState']=='VALID' && !a['expired'] && a['buildAudienceType']=='APP_STORE_ELIGIBLE'
+  notes=api("builds/#{id}/betaBuildLocalizations")
+  unless notes.any? { |n| n['attributes']['locale']=='zh-Hans' }
+    api('betaBuildLocalizations',{type:'betaBuildLocalizations',attributes:{locale:'zh-Hans',
+      whatsNew:'请测试教务登录、课表同步、今日课程小组件，以及切换日期和教学楼时的空闲教室查询。反馈时请注明机型、系统版本与复现步骤，截图请遮挡个人信息。'},
+      relationships:{build:{data:{type:'builds',id:id}}}})
+  end
+  path="betaGroups/#{group.fetch('id')}"
+  unless api("#{path}/builds?limit=200").any? { |b| b['id']==id }
+    api("#{path}/relationships/builds",[{type:'builds',id:id}])
+  end
+  puts 'BETA associated=true'
+  state=api("builds/#{id}/buildBetaDetail")['attributes']['externalBuildState']
+  puts "BETA external_state=#{state}"
+  return if %w[WAITING_FOR_BETA_REVIEW IN_BETA_REVIEW IN_BETA_TESTING READY_FOR_BETA_TESTING].include?(state)
+  abort '请核对外部审核状态' unless state=='READY_FOR_BETA_SUBMISSION'
+  abort '待填写反馈邮箱和说明' unless locales.any? { |l| %w[feedbackEmail description].all? { |k| !l['attributes'][k].to_s.empty? } }
+  fields=%w[contactFirstName contactLastName contactEmail contactPhone]
+  fields += %w[demoAccountName demoAccountPassword] if review['demoAccountRequired']
+  abort '待填写审核联系信息或演示方式' if review['demoAccountRequired'].nil? || fields.any? { |k| review[k].to_s.empty? }
+  result=api('betaAppReviewSubmissions',{type:'betaAppReviewSubmissions',relationships:{build:{data:{type:'builds',id:id}}}})
+  puts "BETA submitted=#{result['attributes']['betaReviewState']}"
 end
