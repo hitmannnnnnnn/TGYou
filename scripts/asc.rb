@@ -20,6 +20,12 @@ def api(path,body=nil,method=nil)
   res=Net::HTTP.start(uri.host,uri.port,use_ssl:true){|http|http.request(req)}
   unless res.is_a?(Net::HTTPSuccess)
     puts "失败 #{JSON.parse(res.body).fetch('errors',[]).map{|e|e['code']}.join(',')}"
+    if path=='betaAppReviewSubmissions'
+      JSON.parse(res.body).fetch('errors',[]).each do |e|
+        detail=e['detail'].to_s.gsub(/[A-Z0-9._%+-]+@[A-Z0-9.-]+/i,'***').gsub(/[A-Za-z0-9_-]{20,}/,'***')
+        puts "审核校验 #{detail[0,600]}"
+      end
+    end
   end
   abort "API #{path.split('?').first} HTTP #{res.code}" unless res.is_a?(Net::HTTPSuccess)
   return if res.code == '204'
