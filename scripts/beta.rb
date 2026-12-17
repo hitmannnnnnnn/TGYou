@@ -43,6 +43,15 @@ def manage_beta(app)
     return
   end
   puts "BETA groups=#{groups.size} external=#{external.size}"
+  if ENV['BETA_MODE']=='inspect'
+    api("apps/#{app}/buildUploads?limit=100").first(5).each do |upload|
+      attrs=upload.fetch('attributes')
+      state=attrs['state']
+      state={'state'=>state} unless state.is_a?(Hash)
+      codes=Array(state['errors']).map { |item| item['code'] }
+      puts "BETA upload=#{attrs['cfBundleShortVersionString']}(#{attrs['cfBundleVersion']}) state=#{state['state']} errors=#{codes.join(',')}"
+    end
+  end
   builds.each do |b|
     a=b.fetch('attributes')
     puts "BETA build=#{a['version']} state=#{a['processingState']} expired=#{a['expired']} audience=#{a['buildAudienceType']}"
