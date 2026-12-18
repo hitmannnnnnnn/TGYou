@@ -2,6 +2,10 @@ name: Ad Hoc iPhone
 on:
   workflow_dispatch:
     inputs:
+      renew_missing:
+        description: 缺少匹配证书时申请新分发证书
+        type: boolean
+        default: false
       runner:
         description: 构建环境
         type: choice
@@ -36,6 +40,7 @@ jobs:
         env:
           UDID: ${{ secrets.ADHOC_IPHONE_UDID }}
           SIGN_RSA: ${{ secrets.TGYOU_DISTRIBUTION_RSA }}
+          RENEW_MISSING: ${{ inputs.renew_missing }}
           KID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
           ISS: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
           KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}

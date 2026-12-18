@@ -62,9 +62,19 @@ begin
     x = OpenSSL::X509::Certificate.new(Base64.decode64(c['attributes'].fetch('certificateContent')))
     x.public_key.n==key.n && x.not_before<=Time.now && x.not_after>Time.now && x.subject.to_a.any?{|k,v,*_|k=='OU' && v==team}
   end
+  if !match && ENV['RENEW_MISSING']=='true'
+    csr = OpenSSL::X509::Request.new
+    csr.version = 0
+    csr.subject = OpenSSL::X509::Name.parse('/CN=TGYou Ad Hoc')
+    csr.public_key = key.public_key
+    csr.sign(key, OpenSSL::Digest::SHA256.new)
+    match = api('certificates',{type:'certificates',attributes:{certificateType:'DISTRIBUTION',csrContent:csr.to_pem}})
+    puts '已申请新分发证书'
+  end
   abort '没有可复用的有效分发证书，未新建或吊销证书' unless match
   cert = OpenSSL::X509::Certificate.new(Base64.decode64(match['attributes']['certificateContent']))
-  puts "复用分发证书，到期 #{cert.not_after.utc.iso8601}"
+  abort '分发证书与密钥或团队不符' unless cert.public_key.n==key.n && cert.subject.to_a.any?{|k,v,*_|k=='OU' && v==team}
+  puts "分发证书到期 #{cert.not_after.utc.iso8601}"
   devices = api('devices?filter[platform]=IOS&limit=200')
   device = devices.find{|d|normalized(d['attributes']['udid'])==normalized(udid)}
   if !device
