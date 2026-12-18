@@ -21,6 +21,7 @@ final class ExpressModel {
     var identityAt: Date?
     var identityError = ""
     var parcelError = ""
+    var sfNeedsLogin = false
     var parcels: [ExpressParcel]?
     var showLogin = false
     var loginError = ""
@@ -43,6 +44,7 @@ final class ExpressModel {
     }
 
     func resetResult() {
+        sfNeedsLogin = false
         revision += 1
         identity = ""; identityAt = nil; identityError = ""; parcelError = ""; parcels = nil
         nextIdentityRefresh = nil
@@ -52,6 +54,7 @@ final class ExpressModel {
         identity = ""; identityAt = nil; identityError = ""; nextIdentityRefresh = nil
     }
     func refreshIfDue(now: Date, active: Bool) async {
+        guard !sfNeedsLogin else { return }
         guard ExpressRefreshPolicy.shouldRefresh(nextAttempt: nextIdentityRefresh, now: now, busy: busy, active: active), connected else { return }
         await refresh(identityOnly: true)
     }
@@ -101,6 +104,7 @@ final class ExpressModel {
     func refresh(identityOnly: Bool = false, parcelsOnly: Bool = false) async {
         guard !busy else { return }
         guard !showLogin, let record = ExpressCredentials.session(platform), platform.hasCredential(record.cookies) else { return }
+        sfNeedsLogin = false
         busy = true
         defer { busy = false }
         let requestRevision = revision
@@ -122,6 +126,9 @@ final class ExpressModel {
                     identity = code; identityAt = Date()
                     nextIdentityRefresh = identityAt?.addingTimeInterval(ExpressRefreshPolicy.interval)
                 }
+            } catch is SFSessionExpired {
+                if revision == requestRevision, !Task.isCancelled { markSFExpired() }
+                return
             } catch {
                 if revision == requestRevision, identityRevision == requestIdentityRevision, !Task.isCancelled {
                     identityError = error.localizedDescription
@@ -132,12 +139,21 @@ final class ExpressModel {
         do {
             let result = try await client.parcels()
             guard revision == requestRevision, !Task.isCancelled else { return }
-            guard revision == requestRevision, !Task.isCancelled else { return }
             parcels = result
             loadedParcels[platform] = result
+        } catch is SFSessionExpired {
+            if revision == requestRevision, !Task.isCancelled { markSFExpired() }
         } catch {
             if revision == requestRevision, !Task.isCancelled { parcelError = error.localizedDescription }
         }
+    }
+    private func markSFExpired() {
+        guard platform == .sf else { return }
+        suspendIdentity()
+        parcels = nil
+        loadedParcels[.sf] = nil
+        parcelError = ""
+        sfNeedsLogin = true
     }
     func logout() {
         loadedParcels[platform] = nil
@@ -174,43 +190,47 @@ struct ExpressView: View {
             if !state.connected {
                 Section { Button(state.platform == .pdd ? "拼多多扫码授权" : "登录\(state.platform.title)") { state.prepareLogin() } }
             } else {
-                Section("身份码") {
-                    if ExpressRefreshPolicy.isFresh(state.identityAt, now: now), !state.identity.isEmpty {
-                        Button { enlarged = true } label: {
-                            ExpressBarcodeView(code: state.identity, large: false).equatable()
-                        }.buttonStyle(.plain).accessibilityHint("点击横屏放大")
-                        if let at = state.identityAt {
-                            Text("更新于 \(at.formatted(date: .omitted, time: .standard))").font(.caption).foregroundStyle(.secondary)
-                        }
-                    } else if !state.identityError.isEmpty { Text(state.identityError).foregroundStyle(.red) }
-                    else if state.busy { ProgressView("正在查询") }
-                    else { Text("请刷新身份码") }
-                }
-                if state.platform != .jd {
-                    Section("包裹") {
-                        if !state.parcelError.isEmpty {
-                            Text(state.parcelError).foregroundStyle(.red)
-                            Button("重试查询") { Task { await state.refresh() } }.disabled(state.busy)
-                            if state.platform == .taobao {
-                                Link("打开菜鸟校园查件", destination: URL(string: "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/school")!)
+                if state.sfNeedsLogin {
+                    Section { Text("顺丰登录已失效，请重新登录").foregroundStyle(.secondary) }
+                } else {
+                    Section("身份码") {
+                        if ExpressRefreshPolicy.isFresh(state.identityAt, now: now), !state.identity.isEmpty {
+                            Button { enlarged = true } label: {
+                                ExpressBarcodeView(code: state.identity, large: false).equatable()
+                            }.buttonStyle(.plain).accessibilityHint("点击横屏放大")
+                            if let at = state.identityAt {
+                                Text("更新于 \(at.formatted(date: .omitted, time: .standard))").font(.caption).foregroundStyle(.secondary)
                             }
-                        } else if let parcels = state.parcels {
-                            if parcels.isEmpty { Text("平台返回暂无包裹") }
-                            ForEach(parcels) { item in
-                                if ExpressWaybill.normalized(item.number) != nil {
-                                    NavigationLink {
-                                        ExpressTrackingView(state: state, initialWaybill: item.number)
-                                    } label: {
+                        } else if !state.identityError.isEmpty { Text(state.identityError).foregroundStyle(.red) }
+                        else if state.busy { ProgressView("正在查询") }
+                        else { Text("请刷新身份码") }
+                    }
+                    if state.platform != .jd {
+                        Section("包裹") {
+                            if !state.parcelError.isEmpty {
+                                Text(state.parcelError).foregroundStyle(.red)
+                                Button("重试查询") { Task { await state.refresh() } }.disabled(state.busy)
+                                if state.platform == .taobao {
+                                    Link("打开菜鸟校园查件", destination: URL(string: "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/school")!)
+                                }
+                            } else if let parcels = state.parcels {
+                                if parcels.isEmpty { Text("平台返回暂无包裹") }
+                                ForEach(parcels) { item in
+                                    if ExpressWaybill.normalized(item.number) != nil {
+                                        NavigationLink {
+                                            ExpressTrackingView(state: state, initialWaybill: item.number)
+                                        } label: {
+                                            ExpressParcelRow(item: item)
+                                        }
+                                    } else {
                                         ExpressParcelRow(item: item)
                                     }
-                                } else {
-                                    ExpressParcelRow(item: item)
                                 }
+                            } else if state.busy {
+                                ProgressView()
+                            } else {
+                                Button("查询包裹") { Task { await state.refresh() } }
                             }
-                        } else if state.busy {
-                            ProgressView()
-                        } else {
-                            Button("查询包裹") { Task { await state.refresh() } }
                         }
                     }
                 }
@@ -360,7 +380,7 @@ private struct ExpressLoginView: UIViewRepresentable {
         state.webView = view
         Task { @MainActor in
             // 重新授权时不能把旧拼多多会话当成本次扫码结果。
-            if !platform.startsWithFreshLogin {
+            if !platform.startsWithFreshLogin && !(platform == .sf && state.sfNeedsLogin) {
                 for item in state.cookies {
                     if let cookie = item.cookie { await config.websiteDataStore.httpCookieStore.setCookie(cookie) }
                 }

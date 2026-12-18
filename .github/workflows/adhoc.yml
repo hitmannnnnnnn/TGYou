@@ -2,6 +2,10 @@ name: Ad Hoc iPhone
 on:
   workflow_dispatch:
     inputs:
+      sf_internal:
+        description: 顺丰校园取件内测
+        type: boolean
+        default: false
       renew_missing:
         description: 缺少匹配证书时申请新分发证书
         type: boolean
@@ -86,7 +90,12 @@ jobs:
       - name: 归档并导出 Release Testing IPA
         run: |
           set -euo pipefail
-          xcodebuild -quiet archive -project TGYou.xcodeproj -scheme TGYou -configuration Release -destination 'generic/platform=iOS' -archivePath build/TGYou.xcarchive CURRENT_PROJECT_VERSION="$BUILD"
+          if [[ "${{ inputs.sf_internal }}" == "true" ]]; then
+            set -- 'SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) SF_INTERNAL'
+          else
+            set --
+          fi
+          xcodebuild -quiet archive -project TGYou.xcodeproj -scheme TGYou -configuration Release -destination 'generic/platform=iOS' -archivePath build/TGYou.xcarchive CURRENT_PROJECT_VERSION="$BUILD" "$@"
           xcodebuild -exportArchive -archivePath build/TGYou.xcarchive -exportPath build/export -exportOptionsPlist build/export.plist
           ditto -x -k build/export/*.ipa audit
       - name: 验证设备、权限、有效期及每个真机二进制

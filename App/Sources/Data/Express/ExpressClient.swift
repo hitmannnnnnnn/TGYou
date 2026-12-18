@@ -16,6 +16,7 @@ actor ExpressClient {
     private let signatureProvider: @MainActor @Sendable () async throws -> String
     private let userAgent: String
     private var saved: ExpressCredentials.Session?
+    private var attemptedSFRecovery = false
 
     init(platform: ExpressPlatform, record: ExpressCredentials.Session, verifying: Bool = false, signatureProvider: @escaping @MainActor @Sendable () async throws -> String = { throw ExpressFailure.message("拼多多校验引擎不可用") }) {
         self.platform = platform; self.signatureProvider = signatureProvider
@@ -47,14 +48,24 @@ actor ExpressClient {
         for (key, value) in headers { req.setValue(value, forHTTPHeaderField: key) }
         let (data, response) = try await session.data(for: req)
         guard let http = response as? HTTPURLResponse else { throw ExpressFailure.message("平台未返回HTTP响应") }
-        // 即使后续业务解析失败，也保存平台已轮换的完整会话。
+        try persistCookies()
+        return try parseResponse(data, http: http)
+    }
+
+    private func persistCookies() throws {
         if let saved, let next = saved.refreshed(snapshot(), for: platform) {
             try ExpressCredentials.save(next, platform: platform, replacing: saved)
             self.saved = next
         }
+    }
+
+    private func parseResponse(_ data: Data, http: HTTPURLResponse) throws -> [String: Any] {
         guard (200..<300).contains(http.statusCode) else {
             let failure = try? ExpressParser.object(data)
             let code = ExpressParser.text(failure?["error_code"] ?? failure?["errorCode"])
+            if platform == .sf, SFSessionExpired.matches(status: http.statusCode, code: code) {
+                throw SFSessionExpired()
+            }
             let message = ExpressParser.text(failure?["error_msg"] ?? failure?["errorMessage"])
             throw ExpressFailure.message("\(platform.title)：HTTP \(http.statusCode) \(code) \(message)")
         }
@@ -103,6 +114,26 @@ actor ExpressClient {
     }
 
     private func sf(_ api: String) async throws -> [String: Any] {
+        do {
+            return try await sfRequest(api)
+        } catch let expired as SFSessionExpired {
+            // 身份码和包裹共用同一次刷新机会，登录验证期间不自动重试。
+            guard saved != nil, !attemptedSFRecovery else { throw expired }
+            attemptedSFRecovery = true
+            try Task.checkCancellation()
+            var page = URLRequest(url: URL(string: "https://mcs-mimp-web.sf-express.com/origin/a/mimp-member-right/campusZoneId")!,
+                                  cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 6)
+            if !userAgent.isEmpty { page.setValue(userAgent, forHTTPHeaderField: "User-Agent") }
+            let (_, response) = try await session.data(for: page)
+            try Task.checkCancellation()
+            try persistCookies()
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode),
+                  platform.hasCredential(snapshot()) else { throw expired }
+            return try await sfRequest(api)
+        }
+    }
+
+    private func sfRequest(_ api: String) async throws -> [String: Any] {
         let time = String(Int64(Date().timeIntervalSince1970 * 1000))
         // 上游公开网页协议常量，非用户密钥；不移植伪装微信客户端的UA。
         let signature = Self.md5("token=wwesldfs29aniversaryvdld29&timestamp=\(time)&sysCode=MCS-MIMP-CORE")
@@ -113,6 +144,7 @@ actor ExpressClient {
                                        "Referer": "https://mcs-mimp-web.sf-express.com/origin/a/mimp-member-right/campusZoneId"])
         guard object["success"] as? Bool == true else {
             let code = ExpressParser.text(object["errorCode"])
+            if SFSessionExpired.matches(status: 200, code: code) { throw SFSessionExpired() }
             let message = ExpressParser.text(object["errorMessage"] ?? object["message"])
             throw ExpressFailure.message("顺丰：\(code) \(message.isEmpty ? "平台拒绝查询，请重新登录" : message)")
         }

@@ -39,7 +39,8 @@ enum ExpressPlatform: String, CaseIterable, Identifiable, Codable {
         case .taobao: roots = ["taobao.com"]
         case .pdd: roots = ["yangkeduo.com", "pinduoduo.com"]
         case .jd: roots = ["jd.com"]
-        case .sf: roots = ["mcs-mimp-web.sf-express.com"]
+        case .sf:
+            return host == "mcs-mimp-web.sf-express.com" || domain.lowercased() == ".sf-express.com"
         }
         return roots.contains { host == $0 || host.hasSuffix("." + $0) }
     }
@@ -196,6 +197,13 @@ struct ExpressParcel: Identifiable, Equatable {
     var status: String = ""
 }
 
+struct SFSessionExpired: LocalizedError {
+    var errorDescription: String? { "顺丰登录已失效，请重新登录" }
+    static func matches(status: Int, code: String) -> Bool {
+        status == 401 || code == "100111"
+    }
+}
+
 enum ExpressFailure: Error, LocalizedError {
     case message(String)
     var errorDescription: String? { if case .message(let text) = self { return text }; return nil }
@@ -290,13 +298,45 @@ enum ExpressParser {
         return result
     }
     static func sfParcels(_ object: [String: Any]) throws -> [ExpressParcel] {
+        #if DEBUG || SF_INTERNAL
+        return try sfCampusParcels(object)
+        #else
         guard let list = object["obj"] as? [[String: Any]] else { throw ExpressFailure.message("顺丰未返回可识别包裹列表") }
         return try list.map { item in
             let station = text(item["storeName"]), code = pickupCode(item["pickUpCode"]), kind = text(item["waitingPickType"])
             guard !station.isEmpty || !code.isEmpty else { throw ExpressFailure.message("顺丰包裹缺少可识别内容") }
             return ExpressParcel(id: "\(station)|\(code)|\(kind)", station: station, number: "", pickupCode: code, summary: kind == "1" ? "丰巢柜" : "")
         }
+        #endif
     }
+
+    #if DEBUG || SF_INTERNAL
+    // SfAdapter.mapCampusExpress：校园接口没有运单号，同站点的多件包裹需要各自的行标识。
+    private static func sfCampusParcels(_ object: [String: Any]) throws -> [ExpressParcel] {
+        guard let rows = object["obj"] as? [[String: Any]] else {
+            throw ExpressFailure.message("顺丰未返回可识别包裹列表")
+        }
+        return try rows.enumerated().map { index, row in
+            let store = text(row["storeName"]).trimmingCharacters(in: .whitespacesAndNewlines)
+            let code = pickupCode(row["pickUpCode"])
+            let locker = text(row["waitingPickType"]) == "1"
+            guard !store.isEmpty || !code.isEmpty else {
+                throw ExpressFailure.message("顺丰包裹缺少可识别内容")
+            }
+            let station = locker ? (store.isEmpty ? "丰巢柜" : "\(store)（丰巢柜）") : store
+            func contact(_ key: String, _ label: String) -> String? {
+                guard let value = row[key] as? String,
+                      let first = value.trimmingCharacters(in: .whitespacesAndNewlines).first,
+                      first.isLetter else { return nil }
+                return "\(label) \(first)***"
+            }
+            let summary = [contact("originateContacts", "寄"), contact("destinationContacts", "收")]
+                .compactMap { $0 }.joined(separator: " · ")
+            return ExpressParcel(id: "sf-campus-\(index)", station: station, number: "",
+                                 pickupCode: code, summary: summary, status: "待取件")
+        }
+    }
+    #endif
     static func merge(_ first: [ExpressParcel], _ second: [ExpressParcel]) -> [ExpressParcel] {
         var result: [ExpressParcel] = []
         var indices: [String: Int] = [:]

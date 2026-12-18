@@ -2,6 +2,38 @@ import XCTest
 @testable import TGYou
 
 final class ExpressTests: XCTestCase {
+    #if DEBUG || SF_INTERNAL
+    func testSFCampusMapping() throws {
+        let row: [String: Any] = ["storeName": "东区", "waitingPickType": 1, "pickUpCode": "12**",
+                                  "originateContacts": "甲某", "destinationContacts": "乙某"]
+        let rows = try ExpressParser.sfParcels(["obj": [row, row]])
+        let first = try XCTUnwrap(rows.first)
+        XCTAssertEqual(Set(rows.map(\.id)).count, 2)
+        XCTAssertEqual(first.station, "东区（丰巢柜）")
+        XCTAssertEqual(first.status, "待取件")
+        XCTAssertEqual(first.summary, "寄 甲*** · 收 乙***")
+        XCTAssertTrue(first.pickupCode.isEmpty)
+        XCTAssertTrue(first.number.isEmpty)
+        let regular = try ExpressParser.sfParcels(["obj": [["storeName": "西区", "pickUpCode": "0123"]]])
+        XCTAssertEqual(regular.first?.pickupCode, "0123")
+        XCTAssertEqual(regular.first?.summary, "")
+    }
+    #endif
+
+    func testSFRecoveryScope() {
+        XCTAssertTrue(SFSessionExpired.matches(status: 200, code: "100111"))
+        XCTAssertTrue(SFSessionExpired.matches(status: 401, code: ""))
+        XCTAssertFalse(SFSessionExpired.matches(status: 503, code: ""))
+        XCTAssertTrue(ExpressPlatform.sf.accepts(domain: ".sf-express.com"))
+        XCTAssertTrue(ExpressPlatform.sf.accepts(domain: "mcs-mimp-web.sf-express.com"))
+        for domain in ["sf-express.com", "shop.sf-express.com", ".sf-express.com.example.org"] {
+            XCTAssertFalse(ExpressPlatform.sf.accepts(domain: domain))
+        }
+        for platform in ExpressPlatform.allCases where platform != .sf {
+            XCTAssertFalse(platform.accepts(domain: ".sf-express.com"))
+        }
+    }
+
     func testPddOfficialQRScope() {
         let pdd = ExpressPlatform.pdd
         XCTAssertTrue(pdd.canOpenOfficialQR(at: pdd.loginURL))
