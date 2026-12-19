@@ -17,25 +17,20 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .intro: return "欢迎使用 TGYou"
-        case .teaching: return "连接教务账户"
-        case .services: return "校园服务随时可用"
-        case .preferences: return "按你的习惯看课表"
-        case .ready: return "设置好了"
+        case .teaching: return "把课表带进手机"
+        case .services: return "在校园里，随手查"
+        case .preferences: return "课表按你的习惯来"
+        case .ready: return "准备好新学期了"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .intro:
-            return "课程、日程与提醒，一站搞定。"
-        case .teaching:
-            return "用学校教务系统的学号和密码导入本学期课表。登录需要图形验证码，会当场让你输入。"
-        case .services:
-            return "学习通、电费、U净、座位预约都在「发现」页。学习通是网页登录，不占用教务账号。"
-        case .preferences:
-            return "先把这两项定下来，之后也能在「我的」里修改。"
-        case .ready:
-            return "随时可以在「我的」里重新同步课表或调整设置。"
+        case .intro: return "打开今日日程，看看下一节课在哪上。把小组件放到桌面，抬眼就能看到接下来的安排。"
+        case .teaching: return "用学号、教务密码和图形验证码登录，导入本学期课程。还可以查成绩和考试安排。"
+        case .services: return "找空闲教室、预约图书馆座位，或查电量、用 U净。部分服务需单独登录，学习通通过网页打开。"
+        case .preferences: return "试试切换周末显示。之后也能在「我的」里修改。"
+        case .ready: return "登录后，先核对当前教学周。需要提醒时，可以给课程和作业设置通知。"
         }
     }
 
@@ -67,72 +62,86 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
     }
 }
 
-/// 首次启动的引导。
-///
-/// 不复述功能清单，只做三件事：说明要准备什么、把两个最常用的偏好问一下、
-/// 然后把用户送到登录页。真正的登录仍在 `LoginView` 里做 ——
-/// 引导页里再放一套登录表单只会让两条路径的行为不一致。
 struct WelcomeView: View {
     @Environment(AppModel.self) private var model
-
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: WelcomeStep = .intro
+    @State private var forward = true
 
     var body: some View {
         VStack(spacing: 0) {
-            progressBar
+            HStack {
+                Button { move(to: step.previous) } label: {
+                    Image(systemName: "chevron.left").frame(width: 44, height: 44)
+                }
+                .accessibilityLabel("上一步")
+                .disabled(step.previous == nil)
+                .opacity(step.previous == nil ? 0 : 1)
+                Spacer()
+                ForEach(WelcomeStep.allCases) { page in
+                    Capsule()
+                        .fill(page == step ? Color.blue : Color.secondary.opacity(0.22))
+                        .frame(width: page == step ? 24 : 7, height: 7)
+                        .accessibilityHidden(true)
+                }
+                Spacer()
+                Button("跳过") { finish() }.frame(minWidth: 44, minHeight: 44)
+                    .foregroundStyle(.secondary)
+                    .opacity(step == .ready ? 0 : 1)
+                    .disabled(step == .ready)
+            }
+            .padding(.horizontal, 16)
+            .padding(.top, 6)
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    Image(systemName: step.icon)
-                        .font(.system(size: 40, weight: .light))
-                        .foregroundStyle(.tint)
-                        .padding(.top, 24)
-
-                    Text(step.title)
-                        .font(.title.weight(.semibold))
-
-                    Text(step.subtitle)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-
-                    if step == .preferences {
-                        preferencesPanel
-                    }
-
-                    if step == .teaching {
-                        note(
-                            "教务登录用的是学校统一身份认证的账号，密码只加密存在本机。"
-                        )
-                    }
-                    if step == .services {
-                        note("这些服务各自登录，互不影响；不登录也不影响看课表。")
-                    }
+                VStack(spacing: 18) {
+                    WelcomeDemo(step: step, weekend: model.settings.showWeekend, weeks: model.weekCount)
+                        .padding(.vertical, 14)
+                    Text(step.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
+                    Text(step.subtitle).font(.body).foregroundStyle(.secondary)
+                        .lineSpacing(5).fixedSize(horizontal: false, vertical: true)
+                    if step == .preferences { preferencesPanel }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
+                .multilineTextAlignment(.center)
+                .padding(.horizontal, 24).padding(.bottom, 16)
+                .frame(maxWidth: 520)
+                .frame(maxWidth: .infinity)
             }
+            .id(step)
+            .transition(reduceMotion ? .opacity : .asymmetric(
+                insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
+                removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
+            .clipped()
 
-            footer
+            Button {
+                if let next = step.next { move(to: next) } else { finish() }
+            } label: {
+                HStack(spacing: 10) {
+                    Text(step.primaryTitle)
+                    Image(systemName: step == .ready ? "checkmark" : "arrow.right")
+                        .accessibilityHidden(true)
+                }
+                .font(.headline).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, minHeight: 56)
+                .background(Color(red: 0.05, green: 0.34, blue: 0.81).gradient, in: Capsule())
+            }
+            .accessibilityValue("第 \(step.rawValue + 1) 步，共 5 步")
+            .frame(maxWidth: 480).padding(.horizontal, 24).padding(.vertical, 14)
         }
-        .task {
-            // 断点续传：上次停在哪一步就回到哪一步
-            step = WelcomeStep(rawValue: model.welcome.step) ?? .intro
-        }
+        .background(LinearGradient(colors: [.blue.opacity(0.11), .clear],
+                                   startPoint: .top, endPoint: .center).ignoresSafeArea())
+        .onAppear { step = WelcomeStep(rawValue: model.welcome.step) ?? .intro }
     }
 
-    // MARK: - 子视图
+    private func move(to target: WelcomeStep?) {
+        guard let target else { return }
+        forward = target.rawValue > step.rawValue
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.38)) { step = target }
+        model.setWelcomeStep(target.rawValue)
+    }
 
-    private var progressBar: some View {
-        HStack(spacing: 6) {
-            ForEach(WelcomeStep.allCases) { item in
-                Capsule()
-                    .fill(item.rawValue <= step.rawValue ? Color.accentColor : Color.secondary.opacity(0.25))
-                    .frame(height: 3)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.top, 16)
+    private func finish() {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.24)) { model.completeWelcome() }
     }
 
     private var preferencesPanel: some View {
@@ -158,60 +167,4 @@ struct WelcomeView: View {
         .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
     }
 
-    private func note(_ text: String) -> some View {
-        Label(text, systemImage: "info.circle")
-            .font(.footnote)
-            .foregroundStyle(.secondary)
-    }
-
-    private var footer: some View {
-        VStack(spacing: 10) {
-            Button {
-                advance()
-            } label: {
-                Text(step.primaryTitle)
-                    .font(.headline)
-                    .frame(maxWidth: .infinity)
-                    .padding(.vertical, 12)
-            }
-            .buttonStyle(.borderedProminent)
-
-            HStack {
-                if step.previous != nil {
-                    Button("上一步") { goBack() }
-                        .buttonStyle(.plain)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-
-                Spacer()
-
-                Button("跳过") {
-                    model.completeWelcome()
-                }
-                .buttonStyle(.plain)
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .padding(.horizontal, 24)
-        .padding(.bottom, 24)
-    }
-
-    // MARK: - 步骤
-
-    private func advance() {
-        guard let next = step.next else {
-            model.completeWelcome()
-            return
-        }
-        step = next
-        model.setWelcomeStep(next.rawValue)
-    }
-
-    private func goBack() {
-        guard let previous = step.previous else { return }
-        step = previous
-        model.setWelcomeStep(previous.rawValue)
-    }
 }
