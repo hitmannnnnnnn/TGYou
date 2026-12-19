@@ -33,7 +33,7 @@ final class SettingsStoreTests: XCTestCase {
     func testDefaultsWhenFileMissing() {
         let store = SettingsStore(directory: directory)
         XCTAssertEqual(store.current.baseUrl, TGYouDefaults.defaultBaseURL)
-        XCTAssertEqual(store.current.termWeeks, 16)
+        XCTAssertEqual(store.current.termWeeks, 20)
     }
 
     func testSaveThenReadFromNewInstance() {
@@ -97,7 +97,7 @@ final class SettingsStoreTests: XCTestCase {
         try Data("这不是 JSON".utf8).write(to: file)
         let store = SettingsStore(directory: directory)
         XCTAssertEqual(store.current.baseUrl, TGYouDefaults.defaultBaseURL)
-        XCTAssertEqual(store.current.termWeeks, 16, "损坏时给默认值，而不是崩或空结构")
+        XCTAssertEqual(store.current.termWeeks, 20, "损坏时给默认值，而不是崩或空结构")
     }
 
     func testPartialJSONFillsDefaults() throws {
@@ -105,7 +105,7 @@ final class SettingsStoreTests: XCTestCase {
         try Data(#"{"account":"2021001"}"#.utf8).write(to: file)
         let store = SettingsStore(directory: directory)
         XCTAssertEqual(store.current.account, "2021001")
-        XCTAssertEqual(store.current.termWeeks, 16)
+        XCTAssertEqual(store.current.termWeeks, 20)
         XCTAssertEqual(store.current.periodTimes().count, defaultPeriodTimes().count)
     }
 

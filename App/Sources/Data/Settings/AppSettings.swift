@@ -112,7 +112,7 @@ struct AppSettings: Codable, Equatable {
     /// 节次是否跟随教务自动补齐（只补不删）
     var periodsFollowSync: Bool = true
     /// 学期总周数
-    var termWeeks: Int = 16
+    var termWeeks: Int = 20
     var showWeekend: Bool = true
     var holidayMark: Bool = true
     var holidayRestMark: Bool = true

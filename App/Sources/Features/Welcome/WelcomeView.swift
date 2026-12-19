@@ -66,7 +66,6 @@ struct WelcomeView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: WelcomeStep = .intro
-    @State private var forward = true
 
     var body: some View {
         VStack(spacing: 0) {
@@ -80,7 +79,7 @@ struct WelcomeView: View {
                 Spacer()
                 ForEach(WelcomeStep.allCases) { page in
                     Capsule()
-                        .fill(page == step ? Color.blue : Color.secondary.opacity(0.22))
+                        .fill(page == step ? Color.campusViolet : Color.secondary.opacity(0.22))
                         .frame(width: page == step ? 24 : 7, height: 7)
                         .accessibilityHidden(true)
                 }
@@ -93,25 +92,41 @@ struct WelcomeView: View {
             .padding(.horizontal, 16)
             .padding(.top, 6)
 
-            ScrollView {
-                VStack(spacing: 18) {
-                    WelcomeDemo(step: step, weekend: model.settings.showWeekend, weeks: model.weekCount)
-                        .padding(.vertical, 14)
-                    Text(step.title).font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
-                    Text(step.subtitle).font(.body).foregroundStyle(.secondary)
-                        .lineSpacing(5).fixedSize(horizontal: false, vertical: true)
-                    if step == .preferences { preferencesPanel }
+            TabView(selection: $step) {
+                ForEach(WelcomeStep.allCases) { page in
+                    GeometryReader { proxy in
+                        let wide = proxy.size.width > 540 && proxy.size.height < 450
+                        let compact = proxy.size.height < 530
+                        let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: compact ? 10 : 22))
+                        layout {
+                            if wide || proxy.size.height > 340 {
+                                let height = min(280, proxy.size.height * (wide ? 0.88 : 0.46))
+                                WelcomeDemo(step: page, active: page == step, weekend: model.settings.showWeekend, weeks: model.weekCount)
+                                    .dynamicTypeSize(...DynamicTypeSize.large)
+                                    .frame(width: wide ? 310 : min(380, proxy.size.width - 30), height: 280)
+                                    .scaleEffect(height / 280)
+                                    .frame(width: wide ? 230 : nil, height: height)
+                            }
+                            VStack(spacing: compact ? 10 : 16) {
+                                Text(page.title).font(compact ? .title2.bold() : .largeTitle.bold())
+                                    .minimumScaleFactor(0.76).accessibilityAddTraits(.isHeader)
+                                if !wide || page != .preferences {
+                                    Text(page.subtitle).font(compact ? .subheadline : .body)
+                                        .foregroundStyle(.secondary).lineSpacing(3).minimumScaleFactor(0.8)
+                                }
+                                if page == .preferences { preferencesPanel }
+                            }
+                            .multilineTextAlignment(.center)
+                            .padding(.horizontal, 20)
+                            .frame(maxWidth: 510)
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    }
+                    .tag(page)
                 }
-                .multilineTextAlignment(.center)
-                .padding(.horizontal, 24).padding(.bottom, 16)
-                .frame(maxWidth: 520)
-                .frame(maxWidth: .infinity)
             }
-            .id(step)
-            .transition(reduceMotion ? .opacity : .asymmetric(
-                insertion: .move(edge: forward ? .trailing : .leading).combined(with: .opacity),
-                removal: .move(edge: forward ? .leading : .trailing).combined(with: .opacity)))
-            .clipped()
+            .tabViewStyle(.page(indexDisplayMode: .never))
+            .onChange(of: step) { _, page in model.setWelcomeStep(page.rawValue) }
 
             Button {
                 if let next = step.next { move(to: next) } else { finish() }
@@ -123,21 +138,20 @@ struct WelcomeView: View {
                 }
                 .font(.headline).foregroundStyle(.white)
                 .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Color(red: 0.05, green: 0.34, blue: 0.81).gradient, in: Capsule())
+                .background(Color.campusButton, in: Capsule())
             }
             .accessibilityValue("第 \(step.rawValue + 1) 步，共 5 步")
             .frame(maxWidth: 480).padding(.horizontal, 24).padding(.vertical, 14)
         }
         .background(LinearGradient(colors: [.blue.opacity(0.11), .clear],
                                    startPoint: .top, endPoint: .center).ignoresSafeArea())
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .onAppear { step = WelcomeStep(rawValue: model.welcome.step) ?? .intro }
     }
 
     private func move(to target: WelcomeStep?) {
         guard let target else { return }
-        forward = target.rawValue > step.rawValue
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.38)) { step = target }
-        model.setWelcomeStep(target.rawValue)
     }
 
     private func finish() {
@@ -159,7 +173,7 @@ struct WelcomeView: View {
                     get: { model.weekCount },
                     set: { value in model.updateSettings { $0.termWeeks = value } }
                 ),
-                in: 1...30
+                in: 4...30
             )
         }
         .padding(.horizontal, 14)

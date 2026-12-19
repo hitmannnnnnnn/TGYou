@@ -30,18 +30,20 @@ struct LoginView: View {
 
     var body: some View {
         ScrollView {
-            VStack(spacing: 28) {
-                Image("AppIconPreview")
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: 72, height: 72)
-                    .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-                    .accessibilityLabel("TGYou")
-                VStack(alignment: .leading, spacing: 12) {
-                    Text("登录教务系统").font(.headline)
+            VStack(spacing: 22) {
+                VStack(spacing: 10) {
+                    CampusMark(size: focus == nil ? 86 : 54)
+                        .padding(.bottom, 10)
+                    Text("TGYou").font(.system(.largeTitle, design: .rounded, weight: .bold))
+                    Text("天津工业大学 · 校园助手").font(.subheadline).foregroundStyle(.secondary)
+                }
+                .padding(.bottom, focus == nil ? 18 : 0)
+
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("登录教务系统").font(.title2.bold()).padding(.bottom, 6)
                     VStack(spacing: 0) {
                         HStack(spacing: 14) {
-                            Image(systemName: "person").frame(width: 22).foregroundStyle(.secondary)
+                            Image(systemName: "person.fill").frame(width: 22).foregroundStyle(Color.campusViolet)
                             TextField("学号", text: $account)
                                 .textContentType(.username)
                                 .keyboardType(.asciiCapable)
@@ -50,10 +52,10 @@ struct LoginView: View {
                                 .focused($focus, equals: .account)
                                 .submitLabel(.next)
                                 .onSubmit { focus = .password }
-                        }.frame(minHeight: 56)
+                        }.frame(minHeight: 62)
                         Divider().padding(.leading, 36)
                         HStack(spacing: 14) {
-                            Image(systemName: "lock").frame(width: 22).foregroundStyle(.secondary)
+                            Image(systemName: "lock.fill").frame(width: 22).foregroundStyle(Color.campusViolet)
                             Group {
                                 if showsPassword {
                                     TextField("密码", text: $password)
@@ -82,11 +84,16 @@ struct LoginView: View {
                             .buttonStyle(.plain)
                             .foregroundStyle(.secondary)
                             .accessibilityLabel(showsPassword ? "隐藏密码" : "显示密码")
-                        }.frame(minHeight: 56)
+                        }.frame(minHeight: 62)
                     }
                     .disabled(busy)
                     .padding(.horizontal, 18)
                     .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 18)
+                            .stroke(Color.campusViolet.opacity(focus == nil ? 0.1 : 0.6), lineWidth: 1)
+                    }
+                    .shadow(color: Color.campusViolet.opacity(0.07), radius: 14, y: 7)
                     Button("忘记密码") {
                         focus = nil
                         showsPassword = false
@@ -104,21 +111,29 @@ struct LoginView: View {
                 Button(action: login) {
                     HStack {
                         if busy { ProgressView().tint(.white) }
-                        Text("登录").font(.headline)
+                        Text(busy ? "正在登录" : "登录").font(.headline)
+                        if !busy { Image(systemName: "arrow.right").accessibilityHidden(true) }
                     }
-                    .frame(maxWidth: .infinity, minHeight: 40)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, minHeight: 56)
+                    .background(Color.campusButton, in: Capsule())
+                    .opacity(canLogin || busy ? 1 : 0.52)
                 }
-                .buttonStyle(.borderedProminent)
-                .buttonBorderShape(.roundedRectangle(radius: 16))
-                .tint(.indigo)
+                .buttonStyle(.plain)
                 .disabled(!canLogin)
             }
             .frame(maxWidth: 430)
             .padding(.horizontal, 24)
-            .padding(.vertical, 48)
+            .padding(.vertical, focus == nil ? 54 : 16)
             .frame(maxWidth: .infinity)
         }
-        .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
+        .background {
+            ZStack(alignment: .top) {
+                Color(uiColor: .systemGroupedBackground)
+                RadialGradient(colors: [Color.campusViolet.opacity(0.21), .clear],
+                               center: .top, startRadius: 10, endRadius: 390)
+            }.ignoresSafeArea()
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { showsPassword = false }
         }

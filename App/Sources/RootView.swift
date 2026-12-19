@@ -3,6 +3,8 @@ import UIKit
 
 /// 顶层容器：未登录显示登录页，已登录显示课表；验证码用 sheet 呈现。
 struct RootView: View {
+    @State private var opening = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -10,7 +12,10 @@ struct RootView: View {
         @Bindable var model = model
 
         Group {
-            if !model.welcome.completed {
+            if opening && !reduceMotion {
+                CampusLaunchView()
+                    .transition(.opacity)
+            } else if !model.welcome.completed {
                 WelcomeView()
             } else if model.isLoggedIn {
                 MainTabView()
@@ -19,6 +24,13 @@ struct RootView: View {
             }
         }
         .environment(model)
+        .tint(Color.campusViolet)
+        .task {
+            if !reduceMotion {
+                try? await Task.sleep(for: .milliseconds(920))
+            }
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.26)) { opening = false }
+        }
         .preferredColorScheme(AppTheme.resolve(model.settings.themeMode).colorScheme)
         .sheet(isPresented: $model.isCaptchaPresented) {
             CaptchaSheet()
