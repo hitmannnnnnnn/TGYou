@@ -26,6 +26,7 @@ struct HomeView: View {
                 .padding(.top, 4)
                 .padding(.bottom, 24)
             }
+            .background { CampusBackdrop() }
             .navigationTitle("校园信息")
             .navigationBarTitleDisplayMode(.large)
             .onAppear { power = PowerStore().load(); now = Date() }
@@ -53,8 +54,8 @@ struct HomeView: View {
             VStack(alignment: .leading, spacing: 10) {
                 HStack(spacing: 10) {
                     Image(systemName: "calendar")
-                        .font(.largeTitle)
-                        .foregroundStyle(Color.accentColor)
+                        .font(.title2.weight(.semibold))
+                        .campusBadge(.campusViolet, size: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(todayCourses.isEmpty ? "今天没有课了" : "今天还有 \(todayCourses.count) 个日程")
                             .font(.title3.weight(.semibold))
@@ -85,7 +86,7 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .campusCard(featured: true)
         }
         .buttonStyle(.plain)
     }
@@ -124,8 +125,8 @@ struct HomeView: View {
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "bolt.fill")
-                    .font(.largeTitle)
-                    .foregroundStyle(Color.accentColor)
+                    .font(.title2)
+                    .campusBadge(.campusAmber, size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(power.battery.isEmpty ? "未读取电费" : "余额 \(power.battery)")
                         .font(.title3.weight(.semibold))
@@ -142,7 +143,7 @@ struct HomeView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 14))
+            .campusCard()
         }
         .buttonStyle(.plain)
     }
@@ -166,23 +167,23 @@ struct HomeView: View {
         NavigationLink {
             destination()
         } label: {
-            RoundedRectangle(cornerRadius: 12)
-                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+            Color.clear
                 .aspectRatio(1, contentMode: .fit)
                 .overlay {
                     VStack(spacing: 8) {
                         Image(systemName: icon)
-                            .font(.system(size: 36))
-                            .foregroundStyle(Color.accentColor)
-                            .frame(height: 44)
+                            .font(.system(size: 22, weight: .medium))
+                            .campusBadge(Color.serviceTint(icon), size: 44)
                         Text(title)
-                            .font(.system(size: 17, weight: .semibold))
+                            .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)
                             .lineLimit(1)
                             .minimumScaleFactor(0.85)
                     }
                     .padding(.horizontal, 4)
                 }
+                .campusCard(radius: 18)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

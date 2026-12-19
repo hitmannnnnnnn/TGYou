@@ -99,6 +99,7 @@ struct ScheduleView: View {
                     }
                 }
             }
+            .background { CampusBackdrop() }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(.hidden, for: .navigationBar)
@@ -302,14 +303,14 @@ struct ScheduleView: View {
             Text("第\(chip.week)周")
                 .font(.system(size: 12.5, weight: chip.isCurrent ? .bold : .regular))
                 .monospacedDigit()
-                .foregroundStyle(selected ? Color.accentColor : Color.primary)
+                .foregroundStyle(selected ? Color.white : Color.primary)
                 .lineLimit(1)
             VStack(spacing: gap) {
                 ForEach(0..<TimetableSlot.count, id: \.self) { slot in
                     HStack(spacing: gap) {
                         ForEach(1...columns, id: \.self) { day in
                             Circle()
-                                .fill(Color.accentColor.opacity(dotAlpha(chip, day: day, slot: slot)))
+                                .fill((selected ? Color.white : Color.campusViolet).opacity(dotAlpha(chip, day: day, slot: slot)))
                                 .frame(width: dot, height: dot)
                         }
                     }
@@ -320,7 +321,8 @@ struct ScheduleView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(selected ? Color.accentColor.opacity(0.16) : Color.clear)
+                .fill(Color.campusButton)
+                .opacity(selected ? 1 : 0)
         )
         .contentShape(Rectangle())
         .onTapGesture { model.setWeek(chip.week) }

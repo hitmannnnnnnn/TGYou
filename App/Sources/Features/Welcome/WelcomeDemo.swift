@@ -21,7 +21,7 @@ struct WelcomeDemo: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color.purple.opacity(0.12)).frame(width: 220, height: 220)
+            Circle().fill(Color.campusViolet.opacity(0.09)).frame(width: 220, height: 220)
             Circle().stroke(Color.campusViolet.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
                 .frame(width: 270, height: 270)
                 .rotationEffect(.degrees(stage > 0 ? 18 : 0))
@@ -34,7 +34,7 @@ struct WelcomeDemo: View {
                 switch step {
                 case .intro:
                     course("高等数学", time: "08:00", room: "第一教学楼", color: Color.campusViolet, index: 1)
-                    course("大学英语", time: "10:00", room: "第二教学楼", color: .teal, index: 2)
+                    course("大学英语", time: "10:00", room: "第二教学楼", color: .campusTeal, index: 2)
                 case .teaching:
                     HStack {
                         Image(systemName: "building.columns.fill")
@@ -51,11 +51,11 @@ struct WelcomeDemo: View {
                     Grid(horizontalSpacing: 18, verticalSpacing: 18) {
                         GridRow {
                             service("空闲教室", "door.left.hand.open", Color.campusViolet, 1)
-                            service("图书馆", "books.vertical.fill", .orange, 2)
+                            service("图书馆", "books.vertical.fill", .campusAmber, 2)
                         }
                         GridRow {
-                            service("宿舍电量", "bolt.fill", .green, 3)
-                            service("U净", "drop.fill", .cyan, 4)
+                            service("宿舍电量", "bolt.fill", .campusAmber, 3)
+                            service("U净", "drop.fill", .campusTeal, 4)
                         }
                     }
                 case .preferences:
@@ -70,7 +70,7 @@ struct WelcomeDemo: View {
                 }
             }
             .padding(20)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 26))
+            .campusCard(radius: 26)
             .shadow(color: Color.campusViolet.opacity(0.13), radius: 18, y: 10)
             .padding(.horizontal, 8)
             .scaleEffect(stage > 0 ? 1 : 0.94)
@@ -130,7 +130,7 @@ struct WelcomeDemo: View {
 
     private func cellColor(_ day: Int, _ row: Int) -> Color {
         guard stage > row, (day + row) % 3 != 1 else { return .secondary.opacity(0.09) }
-        return (day.isMultiple(of: 2) ? Color.campusViolet : Color.teal).opacity(0.6)
+        return (day.isMultiple(of: 2) ? Color.campusViolet : Color.campusTeal).opacity(0.6)
     }
 }
 

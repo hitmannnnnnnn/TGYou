@@ -143,8 +143,7 @@ struct WelcomeView: View {
             .accessibilityValue("第 \(step.rawValue + 1) 步，共 5 步")
             .frame(maxWidth: 480).padding(.horizontal, 24).padding(.vertical, 14)
         }
-        .background(LinearGradient(colors: [.blue.opacity(0.11), .clear],
-                                   startPoint: .top, endPoint: .center).ignoresSafeArea())
+        .background { CampusBackdrop() }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .onAppear { step = WelcomeStep(rawValue: model.welcome.step) ?? .intro }
     }
@@ -178,7 +177,7 @@ struct WelcomeView: View {
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 4)
-        .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+        .campusCard(radius: 16)
     }
 
 }

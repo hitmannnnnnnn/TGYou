@@ -43,7 +43,7 @@ struct LoginView: View {
                     Text("登录教务系统").font(.title2.bold()).padding(.bottom, 6)
                     VStack(spacing: 0) {
                         HStack(spacing: 14) {
-                            Image(systemName: "person.fill").frame(width: 22).foregroundStyle(Color.campusViolet)
+                            Image(systemName: "person.fill").campusBadge(.campusViolet, size: 34)
                             TextField("学号", text: $account)
                                 .textContentType(.username)
                                 .keyboardType(.asciiCapable)
@@ -53,9 +53,9 @@ struct LoginView: View {
                                 .submitLabel(.next)
                                 .onSubmit { focus = .password }
                         }.frame(minHeight: 62)
-                        Divider().padding(.leading, 36)
+                        Divider().padding(.leading, 48)
                         HStack(spacing: 14) {
-                            Image(systemName: "lock.fill").frame(width: 22).foregroundStyle(Color.campusViolet)
+                            Image(systemName: "lock.fill").campusBadge(.campusViolet, size: 34)
                             Group {
                                 if showsPassword {
                                     TextField("密码", text: $password)
@@ -88,7 +88,7 @@ struct LoginView: View {
                     }
                     .disabled(busy)
                     .padding(.horizontal, 18)
-                    .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18))
+                    .background(Color.campusSurface, in: RoundedRectangle(cornerRadius: 18))
                     .overlay {
                         RoundedRectangle(cornerRadius: 18)
                             .stroke(Color.campusViolet.opacity(focus == nil ? 0.1 : 0.6), lineWidth: 1)
@@ -127,13 +127,7 @@ struct LoginView: View {
             .padding(.vertical, focus == nil ? 54 : 16)
             .frame(maxWidth: .infinity)
         }
-        .background {
-            ZStack(alignment: .top) {
-                Color(uiColor: .systemGroupedBackground)
-                RadialGradient(colors: [Color.campusViolet.opacity(0.21), .clear],
-                               center: .top, startRadius: 10, endRadius: 390)
-            }.ignoresSafeArea()
-        }
+        .background { CampusBackdrop() }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { showsPassword = false }
         }

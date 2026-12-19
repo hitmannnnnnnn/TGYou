@@ -74,6 +74,7 @@ struct DiscoverView: View {
                                     subtitle: "网页接入，登录状态由网站维护", ready: true)
                     }
                 }
+                .listRowBackground(Color.campusSurface)
 
                 Section("校园生活") {
                     NavigationLink {
@@ -113,6 +114,7 @@ struct DiscoverView: View {
                                     subtitle: "剩余电量、每日用电", ready: true)
                     }
                 }
+                .listRowBackground(Color.campusSurface)
 
                 Section("学习") {
                     NavigationLink {
@@ -128,7 +130,10 @@ struct DiscoverView: View {
                                     subtitle: "识别二维码 / 条形码", ready: true)
                     }
                 }
+                .listRowBackground(Color.campusSurface)
             }
+            .scrollContentBackground(.hidden)
+            .background { CampusBackdrop() }
             .navigationTitle("发现")
         }
     }
@@ -143,8 +148,7 @@ private struct DiscoverRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
-                .frame(width: 26)
-                .foregroundStyle(ready ? Color.accentColor : Color.secondary)
+                .campusBadge(ready ? Color.serviceTint(icon) : .secondary, size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
                 Text(subtitle)
@@ -190,6 +194,7 @@ struct ProfileView: View {
                         )
                     }
                 }
+                .listRowBackground(Color.campusSurface)
 
                 Section("同步") {
                     NavigationLink {
@@ -198,6 +203,7 @@ struct ProfileView: View {
                         Label("启动自检", systemImage: "stethoscope")
                     }
                 }
+                .listRowBackground(Color.campusSurface)
 
                 Section("上课提醒") {
                     NavigationLink {
@@ -236,6 +242,7 @@ struct ProfileView: View {
                     )
                     .disabled(!model.settings.classReminderEnabled)
                 }
+                .listRowBackground(Color.campusSurface)
 
                 Section("外观") {
                     Picker(
@@ -252,6 +259,7 @@ struct ProfileView: View {
                         }
                     }
                 }
+                .listRowBackground(Color.campusSurface)
 
                 Section {
                     NavigationLink {
@@ -262,6 +270,8 @@ struct ProfileView: View {
                 }
 
             }
+            .scrollContentBackground(.hidden)
+            .background { CampusBackdrop() }
             .navigationTitle("我的")
 
         }
