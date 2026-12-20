@@ -63,6 +63,7 @@ struct SeatMapView: View {
                 }
                 .padding()
             }
+            .campusPage()
             .navigationTitle("座位图")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

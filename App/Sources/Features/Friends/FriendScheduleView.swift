@@ -60,6 +60,7 @@ struct FriendScheduleView: View {
                 }
             }
         }
+        .campusPage()
         .navigationTitle(friend.nickname.isEmpty ? friend.account : friend.nickname)
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $selected) { course in
@@ -133,7 +134,9 @@ private struct FriendCourseSheet: View {
                         LabeledContent("周次", value: course.weeksText)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
+            .campusPage()
             .navigationTitle(course.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

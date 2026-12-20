@@ -28,6 +28,7 @@ struct PeriodTimesEditorView: View {
             } footer: {
                 Text("格式 HH:mm，例如 08:00。保存后课表网格行数、上课提醒都会按新时间重排。")
             }
+            .listRowBackground(CampusRowBackground())
 
             if let errorText {
                 Section {
@@ -35,6 +36,7 @@ struct PeriodTimesEditorView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -43,7 +45,9 @@ struct PeriodTimesEditorView: View {
                     errorText = nil
                 }
             }
+            .listRowBackground(CampusRowBackground())
         }
+        .campusPage()
         .navigationTitle("作息时间")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

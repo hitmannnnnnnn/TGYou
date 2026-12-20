@@ -45,6 +45,7 @@ struct SeatBookingSheet: View {
                         LabeledContent("开放时间", value: room.openText)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section("时间") {
                     if loading {
@@ -60,6 +61,7 @@ struct SeatBookingSheet: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section {
                     HStack {
@@ -79,6 +81,7 @@ struct SeatBookingSheet: View {
                 } header: {
                     Text("座位")
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section {
                     Button {
@@ -95,6 +98,7 @@ struct SeatBookingSheet: View {
                 } footer: {
                     Text("预约成功后可在「我的预约」里签到或退座。")
                 }
+                .listRowBackground(CampusRowBackground())
 
                 if !message.isEmpty {
                     Section {
@@ -102,9 +106,11 @@ struct SeatBookingSheet: View {
                             .font(.footnote)
                             .foregroundStyle(failed ? .red : .secondary)
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
             }
             .disabled(busy)
+            .campusPage()
             .navigationTitle("预约座位")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -26,6 +26,7 @@ struct BackupView: View {
             } footer: {
                 Text("iOS 没有后台定时任务，自动备份会在 App 回到前台且距上次超过 24 小时时执行。")
             }
+            .listRowBackground(CampusRowBackground())
 
             Section {
                 Button {
@@ -44,6 +45,7 @@ struct BackupView: View {
             } footer: {
                 Text("含账号的备份里有学号与加密后的密码。恢复后需要重新登录教务系统。")
             }
+            .listRowBackground(CampusRowBackground())
 
             if working {
                 Section {
@@ -52,6 +54,7 @@ struct BackupView: View {
                         Text("处理中…").font(.footnote)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let message {
@@ -63,6 +66,7 @@ struct BackupView: View {
                     .font(.footnote)
                     .foregroundStyle(isError ? Color.red : Color.green)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if entries.isEmpty {
@@ -73,6 +77,7 @@ struct BackupView: View {
                         description: Text("上面可以手动创建一份")
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             } else {
                 Section("已有备份（\(entries.count)）") {
                     ForEach(entries, id: \.url) { entry in
@@ -91,8 +96,10 @@ struct BackupView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("备份与恢复")
         .navigationBarTitleDisplayMode(.inline)
         .task { reload() }

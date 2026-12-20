@@ -29,6 +29,7 @@ struct DryerOrderView: View {
             } footer: {
                 Text("二维码是 URL 形式，必须整条传入（只传设备码会报 1002）。")
             }
+            .listRowBackground(CampusRowBackground())
 
             if let hub = state.hub {
                 Section {
@@ -37,6 +38,7 @@ struct DryerOrderView: View {
                 } header: {
                     Text("识别结果")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if !state.units.isEmpty {
@@ -68,6 +70,7 @@ struct DryerOrderView: View {
                 } footer: {
                     Text("选一个空闲机位，再选档位。")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if !state.priceTags.isEmpty {
@@ -92,6 +95,7 @@ struct DryerOrderView: View {
                 } header: {
                     Text("档位（\(state.priceTags.count)）")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -112,6 +116,7 @@ struct DryerOrderView: View {
             } footer: {
                 Text("请先检查蓝牙连接；付款后仍需点击启动吹风机。")
             }
+            .listRowBackground(CampusRowBackground())
 
             Section {
                 Button("检查蓝牙连接") { Task { await state.checkBluetooth() } }
@@ -125,6 +130,7 @@ struct DryerOrderView: View {
                     }
                 }
             }
+            .listRowBackground(CampusRowBackground())
             if state.alipayURL != nil {
                 Section {
                     Button {
@@ -143,6 +149,7 @@ struct DryerOrderView: View {
                 } footer: {
                     Text("会跳到支付宝收银台。付完回到本页，会自动查询支付结果。")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if !state.message.isEmpty {
@@ -151,9 +158,11 @@ struct DryerOrderView: View {
                         .font(.footnote)
                         .foregroundStyle(state.failed ? .red : .secondary)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
         }
+        .campusPage()
         .navigationTitle("吹风机")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: scenePhase) { _, phase in

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LoginView: View {
+    @Environment(\.campusTheme) private var theme
     @Environment(AppModel.self) private var model
 
     @State private var account: String = ""
@@ -43,7 +44,7 @@ struct LoginView: View {
                     Text("登录教务系统").font(.title2.bold()).padding(.bottom, 6)
                     VStack(spacing: 0) {
                         HStack(spacing: 14) {
-                            Image(systemName: "person.fill").campusBadge(.campusViolet, size: 34)
+                            Image(systemName: "person.fill").campusIcon(size: 34)
                             TextField("学号", text: $account)
                                 .textContentType(.username)
                                 .keyboardType(.asciiCapable)
@@ -55,7 +56,7 @@ struct LoginView: View {
                         }.frame(minHeight: 62)
                         Divider().padding(.leading, 48)
                         HStack(spacing: 14) {
-                            Image(systemName: "lock.fill").campusBadge(.campusViolet, size: 34)
+                            Image(systemName: "lock.fill").campusIcon(size: 34)
                             Group {
                                 if showsPassword {
                                     TextField("密码", text: $password)
@@ -88,12 +89,12 @@ struct LoginView: View {
                     }
                     .disabled(busy)
                     .padding(.horizontal, 18)
-                    .background(Color.campusSurface, in: RoundedRectangle(cornerRadius: 18))
+                    .background(theme.surface, in: RoundedRectangle(cornerRadius: 18))
                     .overlay {
                         RoundedRectangle(cornerRadius: 18)
-                            .stroke(Color.campusViolet.opacity(focus == nil ? 0.1 : 0.6), lineWidth: 1)
+                            .stroke(theme.accent.opacity(focus == nil ? 0.1 : 0.6), lineWidth: 1)
                     }
-                    .shadow(color: Color.campusViolet.opacity(0.07), radius: 14, y: 7)
+                    .shadow(color: theme.accent.opacity(0.07), radius: 14, y: 7)
                     Button("忘记密码") {
                         focus = nil
                         showsPassword = false
@@ -116,7 +117,7 @@ struct LoginView: View {
                     }
                     .foregroundStyle(.white)
                     .frame(maxWidth: .infinity, minHeight: 56)
-                    .background(Color.campusButton, in: Capsule())
+                    .background(theme.button, in: Capsule())
                     .opacity(canLogin || busy ? 1 : 0.52)
                 }
                 .buttonStyle(.plain)

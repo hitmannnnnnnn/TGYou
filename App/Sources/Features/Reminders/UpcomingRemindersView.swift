@@ -32,6 +32,7 @@ struct UpcomingRemindersView: View {
                 } footer: {
                     Text("到「我的 → 上课提醒」里打开。")
                 }
+                .listRowBackground(CampusRowBackground())
             } else if authorized == false {
                 Section {
                     Label("系统通知权限未开启", systemImage: "exclamationmark.triangle")
@@ -40,6 +41,7 @@ struct UpcomingRemindersView: View {
                 } footer: {
                     Text("下面列出的是 App 的计划；权限没开时系统不会真的弹出。到「设置 → 通知 → TGYou」里打开。")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if groups.isEmpty {
@@ -50,6 +52,7 @@ struct UpcomingRemindersView: View {
                         description: Text("检查是否设了学期起始日，以及本周是否有课")
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             } else {
                 ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                     Section(group.title) {
@@ -57,6 +60,7 @@ struct UpcomingRemindersView: View {
                             row(item)
                         }
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
             }
 
@@ -65,7 +69,9 @@ struct UpcomingRemindersView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
+            .listRowBackground(CampusRowBackground())
         }
+        .campusPage()
         .navigationTitle("即将提醒")
         .navigationBarTitleDisplayMode(.inline)
         .task { await reload() }

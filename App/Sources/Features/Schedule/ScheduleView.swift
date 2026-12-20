@@ -2,6 +2,7 @@ import Combine
 import SwiftUI
 
 struct ScheduleView: View {
+    @Environment(\.campusTheme) private var theme
     @Environment(AppModel.self) private var model
     @State private var selectedCourse: CourseBlock?
     /// 最近一次同步检测到的课表异动（顶部横幅用）
@@ -217,11 +218,13 @@ struct ScheduleView: View {
                 Label("学期起始日（\(termStartShortText)）", systemImage: "calendar")
             }
         }
+        .listRowBackground(CampusRowBackground())
 
         Section("标注") {
             Toggle("法定节假日", isOn: settingsBinding(\.holidayMark))
             Toggle("调休补班", isOn: settingsBinding(\.holidayRestMark))
         }
+        .listRowBackground(CampusRowBackground())
 
         Section("课程显示") {
             Button {
@@ -235,6 +238,7 @@ struct ScheduleView: View {
                 Label("每周固定事务（\(model.settings.busyBlocks.count) 项）", systemImage: "square.grid.2x2")
             }
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     /// 直接读写 AppSettings 某个字段，写入走 model.updateSettings 才会落盘并刷新界面
@@ -310,7 +314,7 @@ struct ScheduleView: View {
                     HStack(spacing: gap) {
                         ForEach(1...columns, id: \.self) { day in
                             Circle()
-                                .fill((selected ? Color.white : Color.campusViolet).opacity(dotAlpha(chip, day: day, slot: slot)))
+                                .fill((selected ? Color.white : theme.accent).opacity(dotAlpha(chip, day: day, slot: slot)))
                                 .frame(width: dot, height: dot)
                         }
                     }
@@ -321,7 +325,7 @@ struct ScheduleView: View {
         .padding(.vertical, 6)
         .background(
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color.campusButton)
+                .fill(theme.button)
                 .opacity(selected ? 1 : 0)
         )
         .contentShape(Rectangle())
@@ -462,6 +466,7 @@ struct TermWeeksEditor: View {
                 LabeledContent("学期总周数", value: "\(model.settings.termWeeks) 周")
             }
         }
+        .campusPage()
         .navigationTitle("学期总周数")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

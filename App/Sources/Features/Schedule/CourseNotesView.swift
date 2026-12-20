@@ -45,8 +45,10 @@ struct CourseNotesView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle(courseName.isEmpty ? "笔记" : courseName)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -172,11 +174,13 @@ struct NoteEditorView: View {
                     }
                     .pickerStyle(.segmented)
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section("内容") {
                     TextEditor(text: $content)
                         .frame(minHeight: 120)
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section {
                     Toggle("到点提醒我", isOn: $remindEnabled)
@@ -188,7 +192,9 @@ struct NoteEditorView: View {
                         )
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
+            .campusPage()
             .navigationTitle(existing == nil ? "新建\(kind.label)" : "编辑\(kind.label)")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

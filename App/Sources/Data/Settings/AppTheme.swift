@@ -6,14 +6,22 @@ import SwiftUI
 /// 免得老数据读出来后行为变化。
 enum AppTheme: String, CaseIterable, Identifiable {
     case system
-    case light
     case dark
+    case light
+
+    var accent: Color { self == .system ? .campusViolet : .blue }
+    var surface: Color {
+        self == .system ? .campusSurface : Color(uiColor: .secondarySystemGroupedBackground)
+    }
+    var button: LinearGradient {
+        self == .system ? .campusButton : LinearGradient(colors: [.blue, .blue], startPoint: .top, endPoint: .bottom)
+    }
 
     var id: String { rawValue }
 
     var label: String {
         switch self {
-        case .system: return "跟随系统"
+        case .system: return "天工紫"
         case .light: return "浅色"
         case .dark: return "深色"
         }

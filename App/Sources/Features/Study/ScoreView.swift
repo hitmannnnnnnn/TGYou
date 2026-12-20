@@ -17,6 +17,7 @@ struct ScoreView: View {
             Section {
                 CetCountdownCard()
             }
+            .listRowBackground(CampusRowBackground())
             if loading && page == nil {
                 Section {
                     HStack {
@@ -25,6 +26,7 @@ struct ScoreView: View {
                         Spacer()
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let page, !page.items.isEmpty {
@@ -34,12 +36,14 @@ struct ScoreView: View {
                 } header: {
                     Text("统计")
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section("成绩明细（\(page.items.count)）") {
                     ForEach(page.items) { item in
                         ScoreRow(item: item)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
 
                 if !page.note.isEmpty {
                     Section {
@@ -47,6 +51,7 @@ struct ScoreView: View {
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
             } else if let errorMessage {
                 Section {
@@ -54,6 +59,7 @@ struct ScoreView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             } else if let page, page.needsLogin {
                 Section {
                     Button {
@@ -74,6 +80,7 @@ struct ScoreView: View {
                 } footer: {
                     Text("点一下会重新登录教务系统；如果需要图形验证码，会弹出验证码框。登录成功后这里会自动刷新。")
                 }
+                .listRowBackground(CampusRowBackground())
             } else if page != nil && !loading {
                 Section {
                     ContentUnavailableView(
@@ -82,8 +89,10 @@ struct ScoreView: View {
                         description: Text("教务系统还没有可查询的成绩，或当前学期尚未出分")
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("成绩")
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }

@@ -51,8 +51,10 @@ struct ShowerStorePickerView: View {
                         .buttonStyle(.plain)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("选择澡堂")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $keyword, prompt: "搜索澡堂名")

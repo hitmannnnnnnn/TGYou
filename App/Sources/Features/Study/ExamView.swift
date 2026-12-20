@@ -22,6 +22,7 @@ struct ExamView: View {
                         Spacer()
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let page, !page.items.isEmpty {
@@ -30,12 +31,14 @@ struct ExamView: View {
                         ExamRow(item: item)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
                 if !page.note.isEmpty {
                     Section {
                         Text(page.note)
                             .font(.footnote)
                             .foregroundStyle(.secondary)
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
             } else if let errorMessage {
                 Section {
@@ -43,6 +46,7 @@ struct ExamView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             } else if let page, page.needsLogin {
                 Section {
                     Button {
@@ -63,6 +67,7 @@ struct ExamView: View {
                 } footer: {
                     Text("点一下会重新登录教务系统；如果需要图形验证码，会弹出验证码框。登录成功后这里会自动刷新。")
                 }
+                .listRowBackground(CampusRowBackground())
             } else if page != nil && !loading {
                 Section {
                     ContentUnavailableView(
@@ -71,8 +76,10 @@ struct ExamView: View {
                         description: Text("教务系统还没有发布考试安排")
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("考试安排")
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }

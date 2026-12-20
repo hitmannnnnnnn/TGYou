@@ -60,6 +60,7 @@ struct XuexitongView: View {
                 errorBanner
             }
         }
+        .campusPage()
         .navigationTitle("学习通")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

@@ -39,11 +39,13 @@ struct RechargeView: View {
             } footer: {
                 Text("充值的钱进 U净 小票余额，取水、洗浴都从这里扣。")
             }
+            .listRowBackground(CampusRowBackground())
 
             if loading && items.isEmpty {
                 Section {
                     HStack { Spacer(); ProgressView("读取档位…"); Spacer() }
                 }
+                .listRowBackground(CampusRowBackground())
             } else if items.isEmpty {
                 Section {
                     ContentUnavailableView(
@@ -52,6 +54,7 @@ struct RechargeView: View {
                         description: Text(message.isEmpty ? "请稍后重试" : message)
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             } else {
                 Section {
                     ForEach(items) { item in
@@ -73,6 +76,7 @@ struct RechargeView: View {
                 } header: {
                     Text("选择充值金额")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let item = pendingItem {
@@ -116,6 +120,7 @@ struct RechargeView: View {
                 } footer: {
                     Text("支付宝：白屏时返回再点一次会换一种参数形态。微信：若提示「商户支付下单id非法」，说明参数属于官方小程序，本 App 无法完成。")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let url = wechatURL {
@@ -134,6 +139,7 @@ struct RechargeView: View {
                 } footer: {
                     Text(PaymentGuidance.wechatMismatch)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let url = alipayURL {
@@ -159,6 +165,7 @@ struct RechargeView: View {
                 } footer: {
                     Text("付完回到本页会自动查询；充值结果以服务端为准。")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if !message.isEmpty {
@@ -167,8 +174,10 @@ struct RechargeView: View {
                         .font(.footnote)
                         .foregroundStyle(failed ? .red : .secondary)
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("充值")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }

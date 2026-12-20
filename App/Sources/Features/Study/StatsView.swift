@@ -58,6 +58,7 @@ struct StatsView: View {
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section("专业 / 公共占比") {
                     proportionBar
@@ -69,6 +70,7 @@ struct StatsView: View {
                     .font(.caption)
                     .foregroundStyle(.secondary)
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section("类型构成") {
                     ForEach(portrait.items) { item in
@@ -84,6 +86,7 @@ struct StatsView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
 
                 if !freeBlocks.blocks.isEmpty {
                     freeBlockSection
@@ -94,6 +97,7 @@ struct StatsView: View {
                 prisonSection
             }
         }
+        .campusPage()
         .navigationTitle("学业统计")
         .navigationBarTitleDisplayMode(.inline)
     }

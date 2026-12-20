@@ -10,6 +10,7 @@ struct RootView: View {
 
     var body: some View {
         @Bindable var model = model
+        let theme = AppTheme.resolve(model.settings.themeMode)
 
         Group {
             if opening && !reduceMotion {
@@ -24,18 +25,20 @@ struct RootView: View {
             }
         }
         .environment(model)
-        .tint(Color.campusViolet)
         .task {
             if !reduceMotion {
                 try? await Task.sleep(for: .milliseconds(920))
             }
             withAnimation(reduceMotion ? nil : .easeOut(duration: 0.26)) { opening = false }
         }
-        .preferredColorScheme(AppTheme.resolve(model.settings.themeMode).colorScheme)
+        .preferredColorScheme(theme.colorScheme)
         .sheet(isPresented: $model.isCaptchaPresented) {
             CaptchaSheet()
                 .environment(model)
         }
+        .environment(\.campusTheme, theme)
+        .accentColor(theme.accent)
+        .tint(theme.accent)
         .overlay(alignment: .bottom) {
             if model.isLoggedIn, case .failed(let message) = model.phase {
                 HStack(spacing: 8) {

@@ -63,6 +63,7 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
 }
 
 struct WelcomeView: View {
+    @Environment(\.campusTheme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var step: WelcomeStep = .intro
@@ -79,7 +80,7 @@ struct WelcomeView: View {
                 Spacer()
                 ForEach(WelcomeStep.allCases) { page in
                     Capsule()
-                        .fill(page == step ? Color.campusViolet : Color.secondary.opacity(0.22))
+                        .fill(page == step ? theme.accent : Color.secondary.opacity(0.22))
                         .frame(width: page == step ? 24 : 7, height: 7)
                         .accessibilityHidden(true)
                 }
@@ -138,7 +139,7 @@ struct WelcomeView: View {
                 }
                 .font(.headline).foregroundStyle(.white)
                 .frame(maxWidth: .infinity, minHeight: 56)
-                .background(Color.campusButton, in: Capsule())
+                .background(theme.button, in: Capsule())
             }
             .accessibilityValue("第 \(step.rawValue + 1) 步，共 5 步")
             .frame(maxWidth: 480).padding(.horizontal, 24).padding(.vertical, 14)

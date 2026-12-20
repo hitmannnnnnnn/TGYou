@@ -24,6 +24,7 @@ struct WaterTakeView: View {
                     LabeledContent("订单号", value: state.orderID).font(.caption)
                 }
             }
+            .listRowBackground(CampusRowBackground())
             if !state.devices.isEmpty {
                 Section("常用饮水机") {
                     ForEach(state.devices) { item in
@@ -55,14 +56,17 @@ struct WaterTakeView: View {
                             Text("\(state.deviceLabel) · 将从 U净 余额扣费，请确认已放好水杯。")
                         }
                 }
+                .listRowBackground(CampusRowBackground())
             }
             Section {
                 NavigationLink("最近的饮水订单") {
                     WaterHistoryView(state: state)
                 }
             }
+            .listRowBackground(CampusRowBackground())
         }
         .refreshable { await state.reload() }
+        .campusPage()
         .navigationTitle("取水")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $state.showScanner) {
@@ -90,7 +94,7 @@ private struct WaterHistoryView: View {
                     Text("\(order.createAtText) · \(order.payModeName)")
                 }
             }
-        }.navigationTitle("饮水订单").refreshable { await state.refreshOrders() }
+        }.campusPage().navigationTitle("饮水订单").refreshable { await state.refreshOrders() }
     }
 }
 

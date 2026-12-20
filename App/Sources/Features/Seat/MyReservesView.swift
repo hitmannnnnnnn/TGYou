@@ -126,6 +126,7 @@ struct MyReservesView: View {
                         Spacer()
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if reserves.isEmpty && !loading {
@@ -136,6 +137,7 @@ struct MyReservesView: View {
                         description: Text("在座位区域里点一行即可预约")
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             ForEach(visibleReserves) { reserve in
@@ -181,6 +183,7 @@ struct MyReservesView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if reserves.count > collapsedCount {
@@ -194,6 +197,7 @@ struct MyReservesView: View {
                         )
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if !message.isEmpty {
@@ -202,6 +206,7 @@ struct MyReservesView: View {
                         .font(.footnote)
                         .foregroundStyle(failed ? .red : .secondary)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -213,7 +218,9 @@ struct MyReservesView: View {
                 .disabled(loading)
 
             }
+            .listRowBackground(CampusRowBackground())
         }
+        .campusPage()
         .navigationTitle("我的预约")
         .navigationBarTitleDisplayMode(.inline)
         .task { await load() }

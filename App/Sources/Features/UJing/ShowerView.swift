@@ -32,6 +32,7 @@ struct ShowerView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(CampusRowBackground())
             } else {
                 Section {
                     LabeledContent("余额") {
@@ -39,11 +40,13 @@ struct ShowerView: View {
                             .font(.title.bold().monospacedDigit()).foregroundStyle(.primary)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
                 storeSection
                 codeSection
                 failureSection
             }
         }
+        .campusPage()
         .navigationTitle("洗澡")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
@@ -99,6 +102,7 @@ struct ShowerView: View {
         } header: {
             Text("澡堂")
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     // MARK: - 用水码与激活
@@ -149,6 +153,7 @@ struct ShowerView: View {
         } header: {
             Text("用水码")
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     private var failureSection: some View {
@@ -163,6 +168,7 @@ struct ShowerView: View {
                     Button("重试") { Task { await reload() } }
                         .font(.footnote)
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
     }

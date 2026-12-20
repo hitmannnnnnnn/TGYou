@@ -24,6 +24,7 @@ struct SeatListView: View {
                 DatePicker("日期", selection: $day, displayedComponents: .date)
                     .onChange(of: day) { _, _ in load() }
             }
+            .listRowBackground(CampusRowBackground())
 
             if !hasSession {
                 Section {
@@ -38,6 +39,7 @@ struct SeatListView: View {
                 } footer: {
                     Text("登录成功后回到这一页，会自动带上登录态。")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if loading {
@@ -47,6 +49,7 @@ struct SeatListView: View {
                         Text("正在读取房间…").font(.footnote)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let errorText {
@@ -55,6 +58,7 @@ struct SeatListView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if hasSession {
@@ -65,6 +69,7 @@ struct SeatListView: View {
                         Label("我的预约", systemImage: "list.bullet.clipboard")
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if hasSession && !rooms.isEmpty {
@@ -75,6 +80,7 @@ struct SeatListView: View {
                 } header: {
                     Text("可预约区域（\(rooms.count)）")
                 }
+                .listRowBackground(CampusRowBackground())
             } else if hasSession && !loading && errorText == nil {
                 Section {
                     ContentUnavailableView(
@@ -83,8 +89,10 @@ struct SeatListView: View {
                         description: Text("换个日期试试")
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("座位预约")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $bookingRoom) { room in

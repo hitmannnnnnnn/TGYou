@@ -15,6 +15,7 @@ struct CustomCourseEditorView: View {
                 TextField("地点（可留空）", text: $draft.place)
                 TextField("教师（可留空）", text: $draft.teacher)
             }
+            .listRowBackground(CampusRowBackground())
 
             Section("时间") {
                 Picker("星期", selection: $draft.dayOfWeek) {
@@ -31,11 +32,13 @@ struct CustomCourseEditorView: View {
                 }
                 .pickerStyle(.segmented)
             }
+            .listRowBackground(CampusRowBackground())
 
             Section("周次") {
                 Stepper("开始周：\(draft.startWeek)", value: $draft.startWeek, in: 1...30)
                 Stepper("结束周：\(draft.endWeek)", value: $draft.endWeek, in: 1...30)
             }
+            .listRowBackground(CampusRowBackground())
 
             if let errorText {
                 Section {
@@ -43,6 +46,7 @@ struct CustomCourseEditorView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -58,7 +62,9 @@ struct CustomCourseEditorView: View {
             } footer: {
                 Text("手动添加的课与教务课表合并显示，同步课表不会覆盖它们。")
             }
+            .listRowBackground(CampusRowBackground())
         }
+        .campusPage()
         .navigationTitle("添加课程")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -127,14 +133,17 @@ struct HiddenCoursesView: View {
                 } footer: {
                     Text("点一下即恢复显示。「已失效」表示这门课已经不在当前课表里（换了学期或教务调整）。")
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section {
                     Button("全部恢复", role: .destructive) {
                         model.updateSettings { $0.hiddenCourses = [] }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("隐藏的课程")
         .navigationBarTitleDisplayMode(.inline)
     }

@@ -41,6 +41,7 @@ struct KaoyanView: View {
                 schoolsList
             }
         }
+        .campusPage()
         .navigationTitle("考研院校库")
         .navigationBarTitleDisplayMode(.inline)
         .searchable(text: $keyword, prompt: tab == .offerings ? "院校 / 专业 / 地区" : "院校 / 地区")
@@ -74,6 +75,7 @@ struct KaoyanView: View {
                         OfferingRow(item: item, school: catalog.schoolInfo(item.school))
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
     }
@@ -93,6 +95,7 @@ struct KaoyanView: View {
                         SchoolRow(school: school)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
     }

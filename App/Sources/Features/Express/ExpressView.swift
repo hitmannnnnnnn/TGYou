@@ -180,12 +180,14 @@ struct ExpressView: View {
                 .labelsHidden()
                 .disabled(state.busy)
             }
+            .listRowBackground(CampusRowBackground())
             if state.platform == .jd {
                 Section {
                     Link(destination: URL(string: "https://order.m.jd.com/center/list.action")!) {
                         Label("京东我的订单", systemImage: "arrow.up.right.square")
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
             if !state.connected {
                 Section { Button(state.platform == .pdd ? "拼多多扫码授权" : "登录\(state.platform.title)") { state.prepareLogin() } }
@@ -205,6 +207,7 @@ struct ExpressView: View {
                         else if state.busy { ProgressView("正在查询") }
                         else { Text("请刷新身份码") }
                     }
+                    .listRowBackground(CampusRowBackground())
                     if state.platform != .jd {
                         Section("包裹") {
                             if !state.parcelError.isEmpty {
@@ -232,6 +235,7 @@ struct ExpressView: View {
                                 Button("查询包裹") { Task { await state.refresh() } }
                             }
                         }
+                        .listRowBackground(CampusRowBackground())
                     }
                 }
                 Section {
@@ -239,8 +243,10 @@ struct ExpressView: View {
                     Button(state.platform == .pdd ? "重新扫码授权" : "重新登录") { state.prepareLogin() }.disabled(state.busy)
                     Button("退出登录", role: .destructive) { state.logout() }.disabled(state.busy)
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("快递取件")
         .refreshable { await state.refresh() }
         .task { await state.refresh() }

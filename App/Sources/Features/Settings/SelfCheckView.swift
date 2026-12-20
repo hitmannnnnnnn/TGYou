@@ -29,6 +29,7 @@ struct SelfCheckView: View {
             } footer: {
                 Text("只做本地只读检查，不联网、不读取你的账号信息。")
             }
+            .listRowBackground(CampusRowBackground())
 
             Section("本机诊断") {
                 Text(log).font(.caption.monospaced()).textSelection(.enabled)
@@ -38,6 +39,7 @@ struct SelfCheckView: View {
                     log = LocalEvents.shared.report
                 }
             }
+            .listRowBackground(CampusRowBackground())
             ForEach(items) { item in
                 Section {
                     LabeledContent {
@@ -55,6 +57,7 @@ struct SelfCheckView: View {
                             .textSelection(.enabled)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -75,7 +78,9 @@ struct SelfCheckView: View {
                 }
                 .disabled(items.isEmpty)
             }
+            .listRowBackground(CampusRowBackground())
         }
+        .campusPage()
         .navigationTitle("启动自检")
         .navigationBarTitleDisplayMode(.inline)
         .task { if items.isEmpty { await run() } }

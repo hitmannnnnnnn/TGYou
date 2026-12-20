@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 引导中的示例只在本地绘制，不发起登录、预约或通知请求。
 struct WelcomeDemo: View {
+    @Environment(\.campusTheme) private var theme
     let step: WelcomeStep
     let active: Bool
     let weekend: Bool
@@ -21,8 +22,8 @@ struct WelcomeDemo: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(Color.campusViolet.opacity(0.09)).frame(width: 220, height: 220)
-            Circle().stroke(Color.campusViolet.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
+            Circle().fill(theme.accent.opacity(0.09)).frame(width: 220, height: 220)
+            Circle().stroke(theme.accent.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
                 .frame(width: 270, height: 270)
                 .rotationEffect(.degrees(stage > 0 ? 18 : 0))
             VStack(spacing: 18) {
@@ -33,36 +34,36 @@ struct WelcomeDemo: View {
                 }
                 switch step {
                 case .intro:
-                    course("高等数学", time: "08:00", room: "第一教学楼", color: Color.campusViolet, index: 1)
-                    course("大学英语", time: "10:00", room: "第二教学楼", color: .campusTeal, index: 2)
+                    course("高等数学", time: "08:00", room: "第一教学楼", color: theme.accent, index: 1)
+                    course("大学英语", time: "10:00", room: "第二教学楼", color: theme.accent, index: 2)
                 case .teaching:
                     HStack {
                         Image(systemName: "building.columns.fill")
                         ForEach(1...3, id: \.self) { index in
-                            Capsule().fill(Color.campusViolet.opacity(stage >= index ? 1 : 0.15))
+                            Capsule().fill(theme.accent.opacity(stage >= index ? 1 : 0.15))
                                 .frame(height: 5)
                         }
                         Image(systemName: "calendar")
                     }
-                    .font(.title).foregroundStyle(Color.campusViolet)
+                    .font(.title).foregroundStyle(theme.accent)
                     ProgressView(value: Double(min(stage, 3)), total: 3)
                     Text(stage >= 3 ? "课表已导入" : "正在同步课程").font(.subheadline)
                 case .services:
                     Grid(horizontalSpacing: 18, verticalSpacing: 18) {
                         GridRow {
-                            service("空闲教室", "door.left.hand.open", Color.campusViolet, 1)
-                            service("图书馆", "books.vertical.fill", .campusAmber, 2)
+                            service("空闲教室", "door.left.hand.open", 1)
+                            service("图书馆", "books.vertical.fill", 2)
                         }
                         GridRow {
-                            service("宿舍电量", "bolt.fill", .campusAmber, 3)
-                            service("U净", "drop.fill", .campusTeal, 4)
+                            service("宿舍电量", "bolt.fill", 3)
+                            service("U净", "drop.fill", 4)
                         }
                     }
                 case .preferences:
                     timetable
                 case .ready:
                     Image(systemName: "bell.badge.fill")
-                        .font(.system(size: 42)).foregroundStyle(Color.campusViolet)
+                        .font(.system(size: 42)).foregroundStyle(theme.accent)
                         .rotationEffect(.degrees(stage == 1 ? -15 : stage == 2 ? 12 : 0))
                     Text("还有 10 分钟上课").font(.headline)
                     Text("高等数学 · 第一教学楼").font(.subheadline).foregroundStyle(.secondary)
@@ -71,7 +72,7 @@ struct WelcomeDemo: View {
             }
             .padding(20)
             .campusCard(radius: 26)
-            .shadow(color: Color.campusViolet.opacity(0.13), radius: 18, y: 10)
+            .shadow(color: theme.accent.opacity(0.13), radius: 18, y: 10)
             .padding(.horizontal, 8)
             .scaleEffect(stage > 0 ? 1 : 0.94)
         }
@@ -101,10 +102,9 @@ struct WelcomeDemo: View {
         .reveal(stage >= index)
     }
 
-    private func service(_ name: String, _ icon: String, _ color: Color, _ index: Int) -> some View {
+    private func service(_ name: String, _ icon: String, _ index: Int) -> some View {
         VStack(spacing: 7) {
-            Image(systemName: icon).font(.title3).foregroundStyle(color)
-                .frame(width: 44, height: 44).background(color.opacity(0.12), in: Circle())
+            Image(systemName: icon).font(.title3).campusIcon(size: 36)
             Text(name).font(.subheadline)
         }
         .frame(maxWidth: .infinity)
@@ -130,7 +130,7 @@ struct WelcomeDemo: View {
 
     private func cellColor(_ day: Int, _ row: Int) -> Color {
         guard stage > row, (day + row) % 3 != 1 else { return .secondary.opacity(0.09) }
-        return (day.isMultiple(of: 2) ? Color.campusViolet : Color.campusTeal).opacity(0.6)
+        return theme.accent.opacity(day.isMultiple(of: 2) ? 0.6 : 0.38)
     }
 }
 

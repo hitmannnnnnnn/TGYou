@@ -64,6 +64,7 @@ struct CourseDetailSheet: View {
             } footer: {
                 Text("只影响这一周；教务系统不会同步这类改动。")
             }
+            .listRowBackground(CampusRowBackground())
         }
     }
 
@@ -112,6 +113,7 @@ struct CourseDetailSheet: View {
                         LabeledContent("校区", value: course.campus)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section {
                     NavigationLink {
@@ -120,6 +122,7 @@ struct CourseDetailSheet: View {
                         LabeledContent("笔记 / 作业 / 考点", value: notesSummary)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
 
                 adjustSection
 
@@ -140,7 +143,9 @@ struct CourseDetailSheet: View {
                 } footer: {
                     Text("隐藏只影响本机显示，不会改动教务系统的数据；同步后仍然隐藏。")
                 }
+                .listRowBackground(CampusRowBackground())
             }
+            .campusPage()
             .navigationTitle(course.name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

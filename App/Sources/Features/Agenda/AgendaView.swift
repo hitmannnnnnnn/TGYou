@@ -31,6 +31,7 @@ struct AgendaView: View {
                 .padding(.horizontal, 16)
                 .padding(.bottom, 24)
             }
+            .campusPage()
             .navigationTitle("日程")
             .navigationBarTitleDisplayMode(.inline)
             .onReceive(ticker) { now = $0 }

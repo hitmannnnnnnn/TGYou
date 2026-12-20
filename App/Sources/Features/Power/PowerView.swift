@@ -26,6 +26,7 @@ struct PowerView: View {
         .onReceive(Timer.publish(every: 60, on: .main, in: .common).autoconnect()) { _ in
             if scenePhase == .active { Task { await model.refreshIfDue() } }
         }
+        .campusPage()
         .navigationTitle("宿舍电费")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -59,6 +60,7 @@ struct PowerView: View {
             } header: {
                 Text("电费查询账户")
             }
+            .listRowBackground(CampusRowBackground())
 
             if let error = model.errorText {
                 Section {
@@ -66,6 +68,7 @@ struct PowerView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -82,6 +85,7 @@ struct PowerView: View {
                 }
                 .disabled(model.isWorking || account.isEmpty || password.isEmpty)
             }
+            .listRowBackground(CampusRowBackground())
         }
     }
 
@@ -96,6 +100,7 @@ struct PowerView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if model.isWorking {
@@ -105,6 +110,7 @@ struct PowerView: View {
                         Text(workingText).font(.footnote)
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             levelSection(
@@ -167,6 +173,7 @@ struct PowerView: View {
                 }
             }
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     // MARK: - 读数
@@ -193,6 +200,7 @@ struct PowerView: View {
                     Text("更新于 \(formatted(model.config.meterAt))")
                 }
             }
+            .listRowBackground(CampusRowBackground())
 
             trendSection
 
@@ -202,6 +210,7 @@ struct PowerView: View {
                         .font(.footnote)
                         .foregroundStyle(.red)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -216,6 +225,7 @@ struct PowerView: View {
                 .disabled(model.isWorking)
 
             }
+            .listRowBackground(CampusRowBackground())
 
         }
     }
@@ -277,6 +287,7 @@ struct PowerView: View {
         } header: {
             Text("用电趋势")
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     private func formatted(_ millis: Int64) -> String {

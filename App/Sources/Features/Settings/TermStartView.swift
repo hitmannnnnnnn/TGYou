@@ -41,6 +41,7 @@ struct TermStartView: View {
             } footer: {
                 Text("学期起始日决定「第几周」。设错了课表会整体偏移一周。")
             }
+            .listRowBackground(CampusRowBackground())
 
             Section("设置第 1 周的第一天") {
                 DatePicker(
@@ -50,6 +51,7 @@ struct TermStartView: View {
                 )
                 .datePickerStyle(.graphical)
             }
+            .listRowBackground(CampusRowBackground())
 
             Section {
                 Button {
@@ -78,7 +80,9 @@ struct TermStartView: View {
                     dismiss()
                 }
             }
+            .listRowBackground(CampusRowBackground())
         }
+        .campusPage()
         .navigationTitle("学期起始日")
         .navigationBarTitleDisplayMode(.inline)
         .task {

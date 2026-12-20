@@ -36,6 +36,7 @@ struct CourseAdjustSheet: View {
                 } footer: {
                     Text("只影响这一周，其他周照常。教务系统不会同步这条改动。")
                 }
+                .listRowBackground(CampusRowBackground())
 
                 if draft.kind == .move {
                     Section("改到") {
@@ -50,11 +51,13 @@ struct CourseAdjustSheet: View {
                                 value: $draft.targetEndPeriod, in: 1...12)
                         TextField("地点（留空沿用原地点）", text: $draft.targetPlace)
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
 
                 Section("备注（可留空）") {
                     TextField("例如：老师出差", text: $draft.note)
                 }
+                .listRowBackground(CampusRowBackground())
 
                 if let errorText {
                     Section {
@@ -62,6 +65,7 @@ struct CourseAdjustSheet: View {
                             .font(.footnote)
                             .foregroundStyle(.red)
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
 
                 Section {
@@ -75,7 +79,9 @@ struct CourseAdjustSheet: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
+            .campusPage()
             .navigationTitle(draft.kind == .suspend ? "本周停课" : "本周调课")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

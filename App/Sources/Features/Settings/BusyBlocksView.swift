@@ -48,8 +48,10 @@ struct BusyBlocksView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("固定事务")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -101,6 +103,7 @@ struct BusyBlockEditorView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section("时间") {
                     DatePicker(
@@ -114,6 +117,7 @@ struct BusyBlockEditorView: View {
                         displayedComponents: .hourAndMinute
                     )
                 }
+                .listRowBackground(CampusRowBackground())
 
                 if let errorText {
                     Section {
@@ -121,6 +125,7 @@ struct BusyBlockEditorView: View {
                             .font(.footnote)
                             .foregroundStyle(.red)
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
 
                 Section {
@@ -134,7 +139,9 @@ struct BusyBlockEditorView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
+            .campusPage()
             .navigationTitle("固定事务")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

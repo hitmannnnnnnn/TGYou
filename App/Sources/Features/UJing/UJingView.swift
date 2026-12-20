@@ -69,6 +69,7 @@ struct UJingView: View {
                         Label("退出登录", systemImage: "rectangle.portrait.and.arrow.right")
                     }
                 }
+                .listRowBackground(CampusRowBackground())
                 if let balanceFailure {
                     failureSection(balanceFailure)
                 }
@@ -85,9 +86,11 @@ struct UJingView: View {
                     .font(.footnote)
                     .foregroundStyle(isError ? Color.red : Color.secondary)
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
         .listSectionSpacing(16)
+        .campusPage()
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(item: $destination) { target in
@@ -132,6 +135,7 @@ struct UJingView: View {
         } footer: {
             Text("验证码发到上面填的手机号。发送与登录接口已用真实账号验证通过。")
         }
+        .listRowBackground(CampusRowBackground())
 
         Section {
             Button {
@@ -147,6 +151,7 @@ struct UJingView: View {
             }
             .disabled(working || mobile.count < 6 || captcha.isEmpty)
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     private func sendCaptcha() {
@@ -250,6 +255,7 @@ struct UJingView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     private var categorySection: some View {
@@ -276,15 +282,14 @@ struct UJingView: View {
                     VStack(spacing: 10) {
                         Image(systemName: icon)
                             .font(.system(size: 30))
-                            .frame(width: 40, height: 40)
-                            .foregroundStyle(Color.accentColor)
+                            .campusIcon(size: 40)
                         Text(title)
                             .font(.headline)
                             .foregroundStyle(.primary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
-                .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 16))
+                .campusCard(radius: 16)
                 .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)
@@ -298,6 +303,7 @@ struct UJingView: View {
             Button("重试") { reloadBalance() }
                 .font(.footnote)
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     // MARK: - 数据加载

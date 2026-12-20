@@ -7,6 +7,7 @@ import VisionKit
 /// 下单后直接取支付宝支付参数，用 alipays:// 唤起收银台，
 /// 再用 lastPayStatus 轮询确认结果。
 struct WasherOrderView: View {
+    @Environment(\.campusTheme) private var theme
     @Environment(AppModel.self) private var model
     @State private var cancellingID = ""
     @State private var confirmCancel = false
@@ -28,6 +29,7 @@ struct WasherOrderView: View {
                     }.disabled(state.busy)
                     if state.busy { ProgressView(state.stepText) }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if state.orderID.isEmpty && !state.favorites.isEmpty {
@@ -47,6 +49,7 @@ struct WasherOrderView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
             if !state.orderID.isEmpty {
                 Section("当前订单") {
@@ -86,6 +89,7 @@ struct WasherOrderView: View {
                         } message: { Text("如已支付，退款结果以 U净 为准。") }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if let device = state.device, state.orderID.isEmpty {
@@ -97,6 +101,7 @@ struct WasherOrderView: View {
                 } header: {
                     Text("识别结果")
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if !state.programs.isEmpty && state.orderID.isEmpty {
@@ -120,6 +125,7 @@ struct WasherOrderView: View {
                     }
                     .disabled(state.busy)
                 }
+                .listRowBackground(CampusRowBackground())
 
             }
 
@@ -128,6 +134,7 @@ struct WasherOrderView: View {
                     WasherHistoryView(state: state)
                 }
             }
+            .listRowBackground(CampusRowBackground())
 
             if !state.message.isEmpty {
                 Section {
@@ -135,6 +142,7 @@ struct WasherOrderView: View {
                         .font(.footnote)
                         .foregroundStyle(state.failed ? .red : .secondary)
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
@@ -149,7 +157,7 @@ struct WasherOrderView: View {
                     }
                     .frame(maxWidth: .infinity, minHeight: 50)
                     .foregroundStyle(.white)
-                    .background(Color.blue, in: Capsule())
+                    .background(theme.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
                 .disabled(state.busy || state.device?.orderEnabled != true)
@@ -157,6 +165,7 @@ struct WasherOrderView: View {
                 .background(.regularMaterial)
             }
         }
+        .campusPage()
         .navigationTitle("洗衣下单")
         .navigationBarTitleDisplayMode(.inline)
         .task {
@@ -194,6 +203,7 @@ struct WasherOrderView: View {
 }
 
 private struct WasherModeCard: View {
+    @Environment(\.campusTheme) private var theme
     @ObservedObject var state: WasherOrderState
     let program: WasherOrder.Program
     private var selected: Bool { state.selected?.id == program.id }
@@ -216,7 +226,7 @@ private struct WasherModeCard: View {
                 .font(.body.weight(.semibold))
                 .foregroundStyle(Color.primary)
                 .padding(.horizontal, 14).frame(minHeight: 56)
-                .background(selected ? Color.blue.opacity(0.09) : Color.clear)
+                .background(selected ? theme.accent.opacity(0.09) : Color.clear)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -227,9 +237,9 @@ private struct WasherModeCard: View {
                 }
             }
         }
-        .background(Color(uiColor: .secondarySystemGroupedBackground))
+        .background(theme.surface)
         .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? Color.blue : .clear, lineWidth: 1.5))
+        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? theme.accent : .clear, lineWidth: 1.5))
     }
 
     private func addonRow(_ feature: WasherAddons.Feature) -> some View {
@@ -831,6 +841,7 @@ private struct WasherHistoryView: View {
                 }
             }.disabled(state.busy || (!state.orderID.isEmpty && state.orderID != String(order.id)))
         }
+        .campusPage()
         .navigationTitle("洗衣订单")
     }
 }

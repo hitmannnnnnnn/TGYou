@@ -63,6 +63,7 @@ struct ExpressTrackingView: View {
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }
+            .listRowBackground(CampusRowBackground())
 
             if let normalized {
                 Section("取件记录") {
@@ -86,6 +87,7 @@ struct ExpressTrackingView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             Section {
@@ -112,7 +114,9 @@ struct ExpressTrackingView: View {
                     Text("在官网粘贴运单号并查询。")
                 }
             }
+            .listRowBackground(CampusRowBackground())
         }
+        .campusPage()
         .navigationTitle("查物流")
         .navigationBarTitleDisplayMode(.inline)
         .onChange(of: waybill) { _, _ in scanError = "" }

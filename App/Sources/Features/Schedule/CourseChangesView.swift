@@ -25,6 +25,7 @@ struct CourseChangesView: View {
                 } footer: {
                     Text("异动来自教务系统的课表对比，不是本机的调课/停课记录。")
                 }
+                .listRowBackground(CampusRowBackground())
 
                 Section {
                     Button("清空这些提示", role: .destructive) {
@@ -33,8 +34,10 @@ struct CourseChangesView: View {
                     }
                     .font(.footnote)
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("课表变动")
         .navigationBarTitleDisplayMode(.inline)
         .task { reload() }

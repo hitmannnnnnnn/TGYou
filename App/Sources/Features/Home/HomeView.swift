@@ -55,7 +55,7 @@ struct HomeView: View {
                 HStack(spacing: 10) {
                     Image(systemName: "calendar")
                         .font(.title2.weight(.semibold))
-                        .campusBadge(.campusViolet, size: 46)
+                        .campusIcon(size: 46)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(todayCourses.isEmpty ? "今天没有课了" : "今天还有 \(todayCourses.count) 个日程")
                             .font(.title3.weight(.semibold))
@@ -126,7 +126,7 @@ struct HomeView: View {
             HStack(spacing: 10) {
                 Image(systemName: "bolt.fill")
                     .font(.title2)
-                    .campusBadge(.campusAmber, size: 46)
+                    .campusIcon(size: 46)
                 VStack(alignment: .leading, spacing: 2) {
                     Text(power.battery.isEmpty ? "未读取电费" : "余额 \(power.battery)")
                         .font(.title3.weight(.semibold))
@@ -173,7 +173,7 @@ struct HomeView: View {
                     VStack(spacing: 8) {
                         Image(systemName: icon)
                             .font(.system(size: 22, weight: .medium))
-                            .campusBadge(Color.serviceTint(icon), size: 44)
+                            .campusIcon(size: 44)
                         Text(title)
                             .font(.system(size: 15, weight: .semibold))
                             .foregroundStyle(.primary)

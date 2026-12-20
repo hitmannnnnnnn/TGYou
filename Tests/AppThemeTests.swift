@@ -8,6 +8,13 @@ import XCTest
 /// 否则老数据读出来会落到默认值、用户会以为设置丢了。
 final class AppThemeTests: XCTestCase {
 
+    func testThemeOptions() {
+        XCTAssertEqual(AppTheme.allCases.map(\.label), ["天工紫", "深色", "浅色"])
+        XCTAssertEqual(AppTheme.system.accent, Color.campusViolet)
+        XCTAssertEqual(AppTheme.dark.accent, Color.blue)
+        XCTAssertEqual(AppTheme.light.accent, Color.blue)
+    }
+
     func testResolveKnownValues() {
         XCTAssertEqual(AppTheme.resolve("system"), .system)
         XCTAssertEqual(AppTheme.resolve("light"), .light)

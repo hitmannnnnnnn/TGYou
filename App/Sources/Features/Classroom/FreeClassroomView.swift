@@ -77,6 +77,7 @@ struct FreeClassroomView: View {
         Group {
             if page.needsLogin { loginGate } else { queryContent }
         }
+        .campusPage()
         .navigationTitle(page.needsLogin ? "重新登录" : "空闲教室")
         .navigationBarTitleDisplayMode(.inline)
         // 近三天复用校区快照，其他日期按楼栋查询。
@@ -220,6 +221,7 @@ struct FreeClassroomView: View {
                     .foregroundStyle(.orange)
             }
         }
+        .listRowBackground(CampusRowBackground())
     }
 
     private var periodSelectionText: String {
@@ -244,6 +246,7 @@ struct FreeClassroomView: View {
                     .accessibilityValue(draftPeriods.contains(period) ? "已勾选" : "未勾选")
                 }
             }
+            .campusPage()
             .navigationTitle("选择节次")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -277,6 +280,7 @@ struct FreeClassroomView: View {
                     if !Task.isCancelled { slow = true }
                 }
             }
+            .listRowBackground(CampusRowBackground())
         } else if page.needsLogin {
             Section {
                 Button {
@@ -290,18 +294,21 @@ struct FreeClassroomView: View {
                      ? "正在用保存的账号密码登录，成功后本页会自动重新查询。"
                      : "登录成功后本页会自动重新查询，不用再点一次。")
             }
+            .listRowBackground(CampusRowBackground())
         } else if !message.isEmpty {
             Section {
                 Text(message)
                     .font(.callout)
                     .foregroundStyle(.red)
             }
+            .listRowBackground(CampusRowBackground())
         } else if page.querySucceeded && !missingPeriods.isEmpty {
             Section {
                 Text("教务页面未返回\(missingPeriods.sorted().map { FreeClassroom.periodLabels[$0 - 1] }.joined(separator: "、"))，该时段暂不可查询。")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            .listRowBackground(CampusRowBackground())
         } else if !page.note.isEmpty {
             Section {
                 Text(page.note)
@@ -316,11 +323,13 @@ struct FreeClassroomView: View {
                     Button("重新查询") { forceNextQuery = true; cacheRefreshRevision += 1 }
                 }
             }
+            .listRowBackground(CampusRowBackground())
         } else if page.querySucceeded && !page.sections.isEmpty && (isSportsCategory ? sportsSections.isEmpty : rows.isEmpty) {
             Section {
                 Text(query.isEmpty ? "所选条件下暂无空闲教室" : "未找到匹配的教室")
                     .foregroundStyle(.secondary)
             }
+            .listRowBackground(CampusRowBackground())
         }
     }
 
@@ -342,6 +351,7 @@ struct FreeClassroomView: View {
                             }
                         }
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
             } else {
             ForEach(roomGroups) { group in
@@ -350,6 +360,7 @@ struct FreeClassroomView: View {
                 } header: {
                     Text("\(group.name)（\(group.rows.count)）")
                 }
+                .listRowBackground(CampusRowBackground())
             }
             }
         }

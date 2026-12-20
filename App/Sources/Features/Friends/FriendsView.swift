@@ -15,6 +15,7 @@ struct FriendsView: View {
                         .font(.footnote)
                         .foregroundStyle(.secondary)
                 }
+                .listRowBackground(CampusRowBackground())
             }
 
             if friends.isEmpty {
@@ -25,6 +26,7 @@ struct FriendsView: View {
                         description: Text("点右上角加号，用对方的教务账号抓一份课表")
                     )
                 }
+                .listRowBackground(CampusRowBackground())
             } else {
                 Section("好友（\(friends.count)）") {
                     ForEach(friends) { friend in
@@ -53,8 +55,10 @@ struct FriendsView: View {
                         }
                     }
                 }
+                .listRowBackground(CampusRowBackground())
             }
         }
+        .campusPage()
         .navigationTitle("好友课表")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
@@ -150,6 +154,7 @@ struct AddFriendView: View {
                 } footer: {
                     Text("密码会加密后存在本机，仅用于以后重新抓课表。用对方账号登录会顶掉你自己的会话，下次同步自己课表要重新输验证码。")
                 }
+                .listRowBackground(CampusRowBackground())
 
                 if needsCaptcha {
                     Section {
@@ -182,6 +187,7 @@ struct AddFriendView: View {
                     } footer: {
                         Text("这是登录对方教务时的图形验证码，不是你自己账号的。")
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
 
                 if let errorText {
@@ -190,6 +196,7 @@ struct AddFriendView: View {
                             .font(.footnote)
                             .foregroundStyle(.red)
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
 
                 Section {
@@ -207,7 +214,9 @@ struct AddFriendView: View {
                     .disabled(working || account.isEmpty || password.isEmpty
                               || (needsCaptcha && captchaText.isEmpty))
                 }
+                .listRowBackground(CampusRowBackground())
             }
+            .campusPage()
             .navigationTitle("添加好友")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
