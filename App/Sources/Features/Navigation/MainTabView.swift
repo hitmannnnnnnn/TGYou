@@ -147,6 +147,7 @@ private struct DiscoverRow: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: icon)
+                .font(.title2)
                 .campusIcon(size: 36)
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
