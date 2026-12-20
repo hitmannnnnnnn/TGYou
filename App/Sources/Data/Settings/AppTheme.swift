@@ -14,7 +14,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
         self == .system ? .campusSurface : Color(uiColor: .secondarySystemGroupedBackground)
     }
     var button: LinearGradient {
-        self == .system ? .campusButton : LinearGradient(colors: [.blue, .blue], startPoint: .top, endPoint: .bottom)
+        self == .system ? Color.campusButton : LinearGradient(colors: [.blue, .blue], startPoint: .top, endPoint: .bottom)
     }
 
     var id: String { rawValue }
