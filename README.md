@@ -10,12 +10,18 @@
 
 <p align="center">
   <img src="https://img.shields.io/badge/iOS-17%2B-27272A?logo=apple" alt="iOS 17 及以上">
-  <a href="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ios.yml"><img src="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ios.yml/badge.svg" alt="iOS 构建与测试"></a>
+  <a href="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ios.yml"><img src="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ios.yml/badge.svg?branch=main" alt="iOS 构建与测试"></a>
+  <a href="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml"><img src="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml/badge.svg?branch=main" alt="未签名 IPA 构建"></a>
+  <a href="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/security.yml"><img src="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/security.yml/badge.svg?branch=main" alt="敏感信息扫描"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-7655C9" alt="MIT License"></a>
 </p>
-
+<p align="center">
+  <a href="https://github.com/hitmannnnnnnn/TGYou/actions/runs/50631194704"><strong>下载 2.1.101 未签名 IPA</strong></a>　·　<a href="#安装与使用">安装说明</a>　·　<a href="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml">全部构建</a>
+</p>
 
 ## 主要功能
+
+在「我的 → 外观 → 主题」中可选 **天工紫、深色、浅色**。天工紫跟随系统明暗变化，首页和各服务页面使用统一的单色图标。
 
 ### 📅 课表与学习
 
@@ -35,15 +41,15 @@
 | --- | --- |
 | 宿舍电费 | 查看剩余电量、近 24 小时和近 14 天的用电趋势 |
 | U净 | 查看余额、扫码取水、激活洗浴、洗衣下单、接收洗衣结束提醒和连接吹风机 |
-| 快递取件 | 切换拼多多、淘宝、京东和顺丰的取件码，扫码查物流 |
+| 快递取件 | 切换拼多多、淘宝、京东和顺丰的取件码，查看包裹信息 |
 | 数据管理 | 在本机备份和恢复数据，导入兼容的 Android 端备份 |
 
 ## 安装与使用
 
 需要 **iOS 17 或更高版本**。GitHub 提供未签名 IPA，安装前需要自行签名。
 
-1. 打开 [IPA 构建列表](https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml)，选择最近一次成功的构建。
-2. 在 **Artifacts** 中下载并解压 `TGYou-unsigned-ipa`，按下表选择安装包。
+1. 登录 GitHub，打开 [本次构建](https://github.com/hitmannnnnnnn/TGYou/actions/runs/50631194704)，在页面底部的 **Artifacts** 下载 `TGYou-unsigned-ipa`。
+2. 解压后按下表选择安装包。构建产物保留 **14 天**，过期后可在 [构建列表](https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml) 查找更新的成功构建。
 3. 签名安装后，使用教务账号登录并输入图形验证码，即可同步课表。
 
 | 安装包 | 适用情况 |
