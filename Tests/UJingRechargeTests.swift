@@ -87,4 +87,23 @@ final class UJingRechargeTests: XCTestCase {
         XCTAssertTrue(pay.orderInfo.isEmpty)
         XCTAssertTrue(pay.url.isEmpty)
     }
+
+    // 合成链接，验证网页支付、包装地址与 App 支付参数的分流。
+    func testRechargeCheckout() {
+        let web = "https://openapi.alipay.com/gateway.do?method=alipay.trade.wap.pay&app_id=1&biz_content=%7B%7D&sign=x%2By"
+        let wrapped = "alipays://platformapi/startapp?appId=20000067&url=" + (web.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? "")
+        XCTAssertEqual(UJingRecharge.checkoutURL(result(["payInfo": ["url": web]]))?.absoluteString, web)
+        XCTAssertEqual(UJingRecharge.checkoutURL(result(["url": wrapped]))?.absoluteString, web)
+        XCTAssertNil(UJingRecharge.checkoutURL(result(["orderInfo": "app_id=1&sign=demo"])))
+        for invalid in [
+            web.replacingOccurrences(of: ".wap.", with: ".app."),
+            web.replacingOccurrences(of: ".com/", with: ".com.example.org/"),
+            web.replacingOccurrences(of: "https:", with: "http:"),
+            web + "&method=other",
+            "alipays://platformapi/startapp?appId=20000067&url=app_id%3D1%26sign%3Dx",
+            "https://mclient.alipay.com/cashier/mobilepay.htm"
+        ] {
+            XCTAssertNil(UJingRecharge.checkoutURL(result(["url": invalid])))
+        }
+    }
 }

@@ -66,6 +66,47 @@ enum UJingRecharge {
         return (orderInfo, url)
     }
 
+    /// 只接受响应里的收银台地址，不将 App 支付的签名串拼成网页。
+    static func checkoutURL(_ result: UJingAPI.UJingResult) -> URL? {
+        guard result.ok, let data = result.object else { return nil }
+        let raw = string(data["payInfo"])
+        let nested = (data["payInfo"] as? [String: Any]) ?? WasherOrder.jsonObject(raw)
+        for text in [string(nested?["url"]), string(data["url"]), raw] {
+            if let url = cashier(text) { return url }
+        }
+        return nil
+    }
+
+    private static func cashier(_ text: String, allowWrapper: Bool = true) -> URL? {
+        guard let url = URL(string: text, encodingInvalidCharacters: false),
+              let parts = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              parts.user == nil, parts.password == nil, parts.fragment == nil,
+              let host = parts.host?.lowercased() else { return nil }
+        let fields = parts.queryItems ?? []
+        func field(_ key: String) -> String? {
+            let matches = fields.filter { $0.name == key }
+            guard matches.count == 1, let value = matches.first?.value, !value.isEmpty else { return nil }
+            return value
+        }
+        if allowWrapper, parts.scheme == "alipays", host == "platformapi", parts.port == nil,
+           parts.path == "/startapp", fields.count == 2, field("appId") == "20000067",
+           let inner = field("url") {
+            return cashier(inner, allowWrapper: false)
+        }
+        guard parts.scheme == "https", parts.port == nil || parts.port == 443 else { return nil }
+        switch (host, parts.percentEncodedPath) {
+        case ("openapi.alipay.com", "/gateway.do"):
+            guard field("method") == "alipay.trade.wap.pay", field("app_id") != nil,
+                  field("biz_content") != nil, field("sign") != nil else { return nil }
+        case ("mclient.alipay.com", "/cashier/mobilepay.htm"):
+            guard field("awid") != nil || field("trade_no") != nil else { return nil }
+        case ("excashier.alipay.com", "/standard/auth.htm"):
+            guard field("tradeNo") != nil else { return nil }
+        default: return nil
+        }
+        return url
+    }
+
     private static func string(_ any: Any?) -> String {
         if let text = any as? String {
             return text.trimmingCharacters(in: .whitespacesAndNewlines)

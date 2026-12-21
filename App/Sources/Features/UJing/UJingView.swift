@@ -33,6 +33,7 @@ struct UJingServiceView: View {
 }
 
 struct UJingView: View {
+    @Environment(\.campusTheme) private var theme
     var loginOnly = false
     var onAuthenticated: (() -> Void)? = nil
     @State private var showDryerNotice = false
@@ -249,19 +250,28 @@ struct UJingView: View {
 
     private var accountSection: some View {
         Section {
-            VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    Text("余额").font(.headline).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("充值") { showRecharge = true }
-                        .buttonStyle(.bordered)
-                        .buttonBorderShape(.capsule)
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("余额").font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                    Text(balance?.totalText ?? "—")
+                        .font(.system(size: 34, weight: .semibold, design: .rounded))
+                        .monospacedDigit()
+                        .minimumScaleFactor(0.6)
+                        .lineLimit(1)
                 }
-                Text(balance?.totalText ?? "—")
-                    .font(.system(size: 34, weight: .semibold, design: .rounded))
-                    .monospacedDigit()
-                    .minimumScaleFactor(0.6)
-                    .lineLimit(1)
+                Spacer(minLength: 0)
+                Button {
+                    showRecharge = true
+                } label: {
+                    Text("充值")
+                        .font(.headline)
+                        .padding(.horizontal, 22)
+                        .frame(minHeight: 44)
+                        .foregroundStyle(.white)
+                        .background(theme.button, in: Capsule())
+                }
+                .buttonStyle(.plain)
+                .fixedSize()
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
