@@ -87,10 +87,14 @@ final class WelcomeProgressTests: XCTestCase {
         XCTAssertEqual(WelcomeStep.teaching.primaryTitle, "下一步")
     }
 
-    func testCopyDoesNotPromiseNativeSyncForServices() {
-        // iOS 版学习通是网页接入，不能在引导里暗示「原生自动同步作业」
+    func testConciseWelcomeCopy() {
+        for page in WelcomeStep.allCases {
+            XCTAssertLessThanOrEqual(page.title.count, 14)
+            XCTAssertLessThanOrEqual(page.subtitle.count, 24)
+        }
         let services = WelcomeStep.services.subtitle
-        XCTAssertTrue(services.contains("网页"), "实际：\(services)")
-        XCTAssertFalse(services.contains("自动汇总"), "实际：\(services)")
+        XCTAssertTrue(services.contains("图书馆"))
+        if services.contains("学习通") { XCTAssertTrue(services.contains("网页")) }
+        XCTAssertFalse(services.contains("自动汇总"))
     }
 }

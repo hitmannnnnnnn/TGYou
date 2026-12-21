@@ -114,21 +114,43 @@ struct CampusMark: View {
 }
 
 struct CampusLaunchView: View {
-    @State private var appear = false
+    @Environment(\.campusTheme) private var theme
+    @State private var entered = false
 
     var body: some View {
         ZStack {
             CampusBackdrop()
-            VStack(spacing: 14) {
-                CampusMark(size: 84)
-                Text("TGYou")
-                    .font(.system(.title, design: .rounded, weight: .bold))
-            }
-            .scaleEffect(appear ? 1 : 0.94)
-            .opacity(appear ? 1 : 0)
+            RadialGradient(colors: [theme.accent.opacity(0.28), .clear],
+                           center: .center, startRadius: 0, endRadius: 320)
+                .scaleEffect(entered ? 1.25 : 0.45)
+                .ignoresSafeArea()
+                .animation(.easeOut(duration: 0.65), value: entered)
+
+            CampusMark(size: 112)
+                .overlay {
+                    LinearGradient(colors: [.clear, .white.opacity(0.33), .clear],
+                                   startPoint: .leading, endPoint: .trailing)
+                        .frame(width: 60, height: 170)
+                        .rotationEffect(.degrees(24))
+                        .offset(x: entered ? 130 : -130)
+                        .animation(.easeInOut(duration: 0.48).delay(0.12), value: entered)
+                }
+                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
+                .shadow(color: theme.accent.opacity(0.25), radius: 24, y: 14)
+                .scaleEffect(entered ? 1 : 0.74)
+                .offset(y: entered ? -22 : 10)
+                .opacity(entered ? 1 : 0)
+                .animation(.smooth(duration: 0.4), value: entered)
+
+            Text("TGYou")
+                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .tracking(2)
+                .opacity(entered ? 1 : 0)
+                .offset(y: entered ? 0 : 12)
+                .animation(.easeOut(duration: 0.28).delay(0.12), value: entered)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+                .padding(.bottom, 46)
         }
-        .onAppear {
-            withAnimation(.easeOut(duration: 0.30)) { appear = true }
-        }
+        .onAppear { entered = true }
     }
 }

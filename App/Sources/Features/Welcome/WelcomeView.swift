@@ -1,10 +1,5 @@
 import SwiftUI
 
-/// 新手引导的五步。
-///
-/// 与上游 `WelcomeStep` 一一对应（INTRO / TEACHING / SERVICES / PREFERENCES / READY），
-/// 文案按 iOS 版的实际能力写 —— 不说做不到的事（比如「自动汇总作业」在
-/// iOS 上是打开学习通网页，不是原生同步）。
 enum WelcomeStep: Int, CaseIterable, Identifiable {
     case intro
     case teaching
@@ -17,20 +12,20 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .intro: return "欢迎使用 TGYou"
-        case .teaching: return "把课表带进手机"
-        case .services: return "在校园里，随手查"
-        case .preferences: return "课表按你的习惯来"
-        case .ready: return "准备好新学期了"
+        case .teaching: return "把课表装进口袋"
+        case .services: return "今天去哪儿自习？"
+        case .preferences: return "排好这一周"
+        case .ready: return "上课前，提醒你"
         }
     }
 
     var subtitle: String {
         switch self {
-        case .intro: return "打开今日日程，看看下一节课在哪上。把小组件放到桌面，抬眼就能看到接下来的安排。"
-        case .teaching: return "用学号、教务密码和图形验证码登录，导入本学期课程。还可以查成绩和考试安排。"
-        case .services: return "找空闲教室、预约图书馆座位，或查电量、用 U净。部分服务需单独登录，学习通通过网页打开。"
-        case .preferences: return "试试切换周末显示。之后也能在「我的」里修改。"
-        case .ready: return "登录后，先核对当前教学周。需要提醒时，可以给课程和作业设置通知。"
+        case .intro: return "下一节在哪儿上？看一眼桌面就知道。"
+        case .teaching: return "登录教务系统，导入这学期的课。"
+        case .services: return "查空教室，或去图书馆挑个座。"
+        case .preferences: return "试试切换周末，看看课表怎么变。"
+        case .ready: return "在「我的」里打开上课提醒。"
         }
     }
 
@@ -38,9 +33,9 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
         switch self {
         case .intro: return "sparkles"
         case .teaching: return "graduationcap"
-        case .services: return "square.grid.2x2"
+        case .services: return "books.vertical"
         case .preferences: return "slider.horizontal.3"
-        case .ready: return "checkmark.seal"
+        case .ready: return "bell"
         }
     }
 
@@ -63,6 +58,7 @@ enum WelcomeStep: Int, CaseIterable, Identifiable {
 }
 
 struct WelcomeView: View {
+    let visible: Bool
     @Environment(\.campusTheme) private var theme
     @Environment(AppModel.self) private var model
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -96,30 +92,44 @@ struct WelcomeView: View {
             TabView(selection: $step) {
                 ForEach(WelcomeStep.allCases) { page in
                     GeometryReader { proxy in
-                        let wide = proxy.size.width > 540 && proxy.size.height < 450
-                        let compact = proxy.size.height < 530
-                        let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: compact ? 10 : 22))
+                        let size = proxy.size
+                        let wide = size.width > 540 && size.height < 450
+                        let compact = size.height < 530
+                        let gap: CGFloat = compact ? 12 : 24
+                        let layout = wide ? AnyLayout(HStackLayout(spacing: 16)) : AnyLayout(VStackLayout(spacing: gap))
+                        let reserve: CGFloat = page == .preferences ? 264 : 138
+                        let space = wide ? size.height - 12 : min(size.height * 0.47, size.height - reserve)
+                        let width = min(360, wide ? size.width * 0.42 : size.width - 40)
+                        let scale = min(1, width / 340, space / 240)
                         layout {
-                            if wide || proxy.size.height > 340 {
-                                let height = min(280, proxy.size.height * (wide ? 0.88 : 0.46))
-                                WelcomeDemo(step: page, active: page == step, weekend: model.settings.showWeekend, weeks: model.weekCount)
-                                    .dynamicTypeSize(...DynamicTypeSize.large)
-                                    .frame(width: wide ? 310 : min(380, proxy.size.width - 30), height: 280)
-                                    .scaleEffect(height / 280)
-                                    .frame(width: wide ? 230 : nil, height: height)
+                            if scale > 0.48 {
+                                WelcomeDemo(step: page, active: visible && page == step,
+                                            weekend: model.settings.showWeekend, weeks: model.weekCount,
+                                            minutes: model.settings.classReminderAdvanceMinutes)
+                                    .dynamicTypeSize(.large)
+                                    .frame(width: 340, height: 240)
+                                    .scaleEffect(scale)
+                                    .frame(width: 340 * scale, height: 240 * scale)
+                                    .accessibilityElement(children: .combine)
                             }
-                            VStack(spacing: compact ? 10 : 16) {
-                                Text(page.title).font(compact ? .title2.bold() : .largeTitle.bold())
-                                    .minimumScaleFactor(0.76).accessibilityAddTraits(.isHeader)
+                            VStack(spacing: compact ? 10 : 15) {
+                                Text(page.title)
+                                    .font(compact ? .title2.bold() : .title.bold())
+                                    .lineLimit(1).minimumScaleFactor(0.72)
+                                    .accessibilityAddTraits(.isHeader)
                                 if !wide || page != .preferences {
-                                    Text(page.subtitle).font(compact ? .subheadline : .body)
-                                        .foregroundStyle(.secondary).lineSpacing(3).minimumScaleFactor(0.8)
+                                    Text(page.subtitle)
+                                        .font(compact ? .subheadline : .body)
+                                        .foregroundStyle(.secondary)
+                                        .lineLimit(2).minimumScaleFactor(0.85)
+                                        .multilineTextAlignment(.center)
                                 }
-                                if page == .preferences { preferencesPanel }
+                                if page == .preferences {
+                                    preferencesPanel.padding(.top, compact ? 2 : 8)
+                                }
                             }
-                            .multilineTextAlignment(.center)
-                            .padding(.horizontal, 20)
-                            .frame(maxWidth: 510)
+                            .padding(.horizontal, wide ? 8 : 22)
+                            .frame(maxWidth: 500)
                         }
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
@@ -160,24 +170,27 @@ struct WelcomeView: View {
 
     private var preferencesPanel: some View {
         VStack(spacing: 0) {
-            Toggle("显示周六、周日", isOn: Binding(
+            Toggle("显示周末", isOn: Binding(
                 get: { model.settings.showWeekend },
                 set: { value in model.updateSettings { $0.showWeekend = value } }
             ))
+            .frame(minHeight: 50)
 
             Divider()
 
             Stepper(
-                "学期周数：\(model.weekCount) 周",
+                "学期共 \(model.weekCount) 周",
                 value: Binding(
                     get: { model.weekCount },
                     set: { value in model.updateSettings { $0.termWeeks = value } }
                 ),
                 in: 4...30
             )
+            .frame(minHeight: 50)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 4)
+        .font(.body.weight(.medium))
+        .padding(.horizontal, 16)
+        .padding(.vertical, 6)
         .campusCard(radius: 16)
     }
 

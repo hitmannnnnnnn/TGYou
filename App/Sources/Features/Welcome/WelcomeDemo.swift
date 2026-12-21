@@ -7,6 +7,7 @@ struct WelcomeDemo: View {
     let active: Bool
     let weekend: Bool
     let weeks: Int
+    let minutes: Int
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var stage = 0
 
@@ -14,7 +15,7 @@ struct WelcomeDemo: View {
         switch step {
         case .intro: return "今日日程"
         case .teaching: return "教务同步"
-        case .services: return "校园服务"
+        case .services: return "图书馆选座"
         case .preferences: return "共 \(weeks) 周"
         case .ready: return "上课提醒"
         }
@@ -22,55 +23,50 @@ struct WelcomeDemo: View {
 
     var body: some View {
         ZStack {
-            Circle().fill(theme.accent.opacity(0.09)).frame(width: 220, height: 220)
-            Circle().stroke(theme.accent.opacity(0.16), style: StrokeStyle(lineWidth: 1, dash: [4, 6]))
-                .frame(width: 270, height: 270)
-                .rotationEffect(.degrees(stage > 0 ? 18 : 0))
-            VStack(spacing: 18) {
-                HStack {
-                    Label(title, systemImage: step.icon).font(.headline)
+            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                .fill(theme.accent.opacity(0.11))
+                .frame(width: 302, height: 180)
+                .rotationEffect(.degrees(stage > 0 ? -5 : 0))
+                .offset(y: 3)
+            VStack(spacing: 15) {
+                HStack(spacing: 8) {
+                    Image(systemName: step.icon).foregroundStyle(theme.accent)
+                    Text(title).font(.headline).contentTransition(.numericText())
                     Spacer()
                     Text("示例").font(.caption).foregroundStyle(.secondary)
                 }
                 switch step {
                 case .intro:
-                    course("高等数学", time: "08:00", room: "第一教学楼", color: theme.accent, index: 1)
-                    course("大学英语", time: "10:00", room: "第二教学楼", color: theme.accent, index: 2)
+                    course("高等数学", time: "08:20", room: "一公教 · A201", index: 1)
+                    course("大学英语", time: "10:20", room: "二公教 · B302", index: 2)
                 case .teaching:
                     HStack {
                         Image(systemName: "building.columns.fill")
                         ForEach(1...3, id: \.self) { index in
-                            Capsule().fill(theme.accent.opacity(stage >= index ? 1 : 0.15))
+                            Capsule().fill(theme.accent.opacity(stage >= index ? 1 : 0.12))
                                 .frame(height: 5)
                         }
-                        Image(systemName: "calendar")
+                        Image(systemName: stage >= 3 ? "checkmark.circle.fill" : "calendar")
+                            .contentTransition(.symbolEffect(.replace))
                     }
                     .font(.title).foregroundStyle(theme.accent)
-                    ProgressView(value: Double(min(stage, 3)), total: 3)
-                    Text(stage >= 3 ? "课表已导入" : "正在同步课程").font(.subheadline)
-                case .services:
-                    Grid(horizontalSpacing: 18, verticalSpacing: 18) {
-                        GridRow {
-                            service("空闲教室", "door.left.hand.open", 1)
-                            service("图书馆", "books.vertical.fill", 2)
-                        }
-                        GridRow {
-                            service("宿舍电量", "bolt.fill", 3)
-                            service("U净", "drop.fill", 4)
+                    HStack(spacing: 6) {
+                        ForEach(["课表", "成绩", "考试"], id: \.self) { name in
+                            Text(name).font(.subheadline.weight(.medium))
+                                .frame(maxWidth: .infinity, minHeight: 36)
+                                .background(theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 10))
                         }
                     }
+                    .reveal(stage >= 3)
+                case .services:
+                    seats
                 case .preferences:
                     timetable
                 case .ready:
-                    Image(systemName: "bell.badge.fill")
-                        .font(.system(size: 42)).foregroundStyle(theme.accent)
-                        .rotationEffect(.degrees(stage == 1 ? -15 : stage == 2 ? 12 : 0))
-                    Text("还有 10 分钟上课").font(.headline)
-                    Text("高等数学 · 第一教学楼").font(.subheadline).foregroundStyle(.secondary)
-                        .reveal(stage >= 2)
+                    reminder
                 }
             }
-            .padding(20)
+            .padding(18)
             .campusCard(radius: 26)
             .shadow(color: theme.accent.opacity(0.13), radius: 18, y: 10)
             .padding(.horizontal, 8)
@@ -88,27 +84,65 @@ struct WelcomeDemo: View {
         }
     }
 
-    private func course(_ name: String, time: String, room: String, color: Color, index: Int) -> some View {
-        HStack(spacing: 12) {
-            Capsule().fill(color).frame(width: 4)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(name).font(.headline)
+    private func course(_ name: String, time: String, room: String, index: Int) -> some View {
+        let color = CoursePalette.color(for: name)
+        return HStack(spacing: 10) {
+            Capsule().fill(color).frame(width: 4, height: 33)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.subheadline.bold())
                 Text(room).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()
-            Text(time).font(.headline.monospacedDigit()).foregroundStyle(color)
+            Text(time).font(.headline.monospacedDigit())
         }
-        .fixedSize(horizontal: false, vertical: true)
+        .padding(.horizontal, 12).padding(.vertical, 6)
+        .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 12))
         .reveal(stage >= index)
     }
 
-    private func service(_ name: String, _ icon: String, _ index: Int) -> some View {
-        VStack(spacing: 7) {
-            Image(systemName: icon).font(.title3).campusIcon(size: 36)
-            Text(name).font(.subheadline)
+    private var seats: some View {
+        VStack(spacing: 10) {
+            HStack {
+                Text("2F").foregroundStyle(theme.accent).bold()
+                Text("文学借阅区")
+                Spacer()
+                Text(stage >= 3 ? "选中 08 号" : "挑个座位")
+                    .foregroundStyle(.secondary)
+            }
+            .font(.subheadline)
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 10) {
+                    ForEach(1...6, id: \.self) { column in
+                        let number = row * 6 + column
+                        let selected = number == 8 && stage >= 3
+                        let occupied = [2, 5, 9, 12].contains(number)
+                        Image(systemName: selected ? "checkmark.circle.fill" : "chair.fill")
+                            .font(.title3)
+                            .foregroundStyle(occupied ? Color.secondary.opacity(0.35) : theme.accent)
+                            .frame(maxWidth: .infinity, minHeight: 32)
+                            .background(theme.accent.opacity(selected ? 0.2 : 0), in: RoundedRectangle(cornerRadius: 9))
+                            .scaleEffect(selected && stage == 3 ? 1.2 : 1)
+                    }
+                }
+                .reveal(stage > row)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .reveal(stage >= index)
+    }
+
+    private var reminder: some View {
+        VStack(spacing: 14) {
+            Image(systemName: "bell.badge.fill")
+                .font(.system(size: 36)).foregroundStyle(theme.accent)
+                .rotationEffect(.degrees(stage == 1 ? -15 : stage == 2 ? 12 : 0))
+            VStack(alignment: .leading, spacing: 5) {
+                Text(minutes == 0 ? "上课啦" : "还有 \(minutes) 分钟上课").font(.headline)
+                Text("高等数学 · 一公教 A201").font(.subheadline).foregroundStyle(.secondary)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(12)
+            .background(theme.accent.opacity(0.1), in: RoundedRectangle(cornerRadius: 14))
+            .reveal(stage >= 2)
+        }
     }
 
     private var timetable: some View {

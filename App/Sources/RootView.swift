@@ -16,28 +16,30 @@ struct RootView: View {
         ZStack {
             Group {
                 if !model.welcome.completed {
-                    WelcomeView()
+                    WelcomeView(visible: !showingLaunch)
                 } else if model.isLoggedIn {
                     MainTabView()
                 } else {
                     LoginView()
                 }
             }
+            .scaleEffect(showingLaunch ? 0.95 : 1)
+            .offset(y: showingLaunch ? 30 : 0)
             .allowsHitTesting(!showingLaunch)
             .accessibilityHidden(showingLaunch)
 
             if showingLaunch {
                 CampusLaunchView()
-                    .transition(.opacity)
+                    .transition(.scale(scale: 1.16).combined(with: .opacity))
                     .zIndex(1)
             }
         }
         .environment(model)
         .task {
             guard showingLaunch else { opening = false; return }
-            // 首屏在遮罩下提前布局。淡入 300 ms、停留 450 ms、淡出 250 ms。
-            do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
-            withAnimation(.easeInOut(duration: 0.25)) { opening = false }
+            // 首屏在遮罩下提前布局。图标入场和扫光共 650 ms，首屏切入 350 ms。
+            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
+            withAnimation(.smooth(duration: 0.35)) { opening = false }
         }
         .preferredColorScheme(theme.colorScheme)
         .sheet(isPresented: $model.isCaptchaPresented) {
