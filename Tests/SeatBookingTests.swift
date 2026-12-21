@@ -7,6 +7,19 @@ import XCTest
 /// 期望值用 Python 的 hashlib 独立算过，不是照抄实现输出。
 final class SeatBookingTests: XCTestCase {
 
+    func testBookingDaysAcrossShanghaiMidnight() throws {
+        let clock = ISO8601DateFormatter()
+        let before = try XCTUnwrap(clock.date(from: "2026-12-31T15:59:59Z"))
+        let after = before.addingTimeInterval(1)
+        XCTAssertEqual(SeatBookingDay.allCases, [.today, .tomorrow])
+        XCTAssertEqual(SeatBookingDay.today.key(at: before), "2026-12-31")
+        XCTAssertEqual(SeatBookingDay.tomorrow.key(at: before), "2027-01-01")
+        XCTAssertFalse(SeatBookingDay.allows("2027-01-02", at: before))
+        XCTAssertFalse(SeatBookingDay.allows("2026-12-31", at: after))
+        XCTAssertTrue(SeatBookingDay.allows("2027-01-01", at: after))
+        XCTAssertTrue(SeatBookingDay.allows("2027-01-02", at: after))
+    }
+
     // MARK: - md5
 
     func testMD5MatchesPython() {

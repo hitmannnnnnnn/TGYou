@@ -90,7 +90,15 @@ struct ScheduleView: View {
                                 now: nowForGrid
                             )
                             .padding(.horizontal, 6)
+                            .padding(.top, 14)
                             .padding(.bottom, 24)
+                        }
+                        .mask {
+                            VStack(spacing: 0) {
+                                LinearGradient(colors: [.clear, .black], startPoint: .top, endPoint: .bottom)
+                                    .frame(height: 14)
+                                Color.black
+                            }
                         }
                         .onAppear { autoScroll(proxy) }
                         .onChange(of: model.week) { _, _ in
@@ -294,8 +302,8 @@ struct ScheduleView: View {
         .frame(height: weekStripHeight)
     }
 
-    /// 周条高度：标题 13pt + 点阵 5 行，给足余量不写死在某台机器上
-    private var weekStripHeight: CGFloat { 84 }
+    /// 预留标题、五行点阵和上下内边距，避免选中背景紧贴课表。
+    private var weekStripHeight: CGFloat { 98 }
 
     private func weekChip(_ chip: TimetableWeekChip, width: CGFloat) -> some View {
         let selected = chip.week == model.week

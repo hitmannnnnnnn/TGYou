@@ -9,7 +9,13 @@ import SwiftUI
 /// 每 10 秒刷新一次「现在」：不做秒级，按分钟展示足够，
 /// 秒级会让整个列表持续重组。
 struct AgendaView: View {
-    var embedded = false
+    @ScaledMetric(relativeTo: .body) private var timeWidth: CGFloat = 60
+    let embedded: Bool
+
+    init(embedded: Bool = false) {
+        self.embedded = embedded
+    }
+
     @Environment(AppModel.self) private var model
 
     @State private var now = Date()
@@ -91,7 +97,7 @@ struct AgendaView: View {
                     Text(range)
                 }
             }
-            .font(.footnote)
+            .font(.subheadline)
             .foregroundStyle(.secondary)
 
             periodDots
@@ -147,7 +153,7 @@ struct AgendaView: View {
 
                     if case .afterEnd = model.termPhase {
                         Text("学期结束后不显示「今天上什么」——课表已按最后一周保留，可到「课表」页查看。")
-                            .font(.caption2)
+                            .font(.footnote)
                             .foregroundStyle(.tertiary)
                     }
                 }
@@ -157,16 +163,16 @@ struct AgendaView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     HStack(spacing: 6) {
                         Text("正在上课")
-                            .font(.caption.weight(.semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(.tint)
                         Spacer()
                         Text(remainingText(for: ongoing))
-                            .font(.caption.monospacedDigit())
+                            .font(.footnote.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }
                     Text(ongoing.course.name)
                         .font(.title3.weight(.semibold))
-                        .lineLimit(1)
+                        .lineLimit(2)
                     HStack(spacing: 10) {
                         if !ongoing.course.place.isEmpty {
                             Label(ongoing.course.place, systemImage: "location")
@@ -174,7 +180,7 @@ struct AgendaView: View {
                         Text("\(ongoing.startText)-\(ongoing.endText)")
                             .monospacedDigit()
                     }
-                    .font(.caption)
+                    .font(.subheadline)
                     .foregroundStyle(.secondary)
 
                     ProgressView(value: ongoing.progress)
@@ -186,22 +192,22 @@ struct AgendaView: View {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("下一节")
-                            .font(.caption.weight(.semibold))
+                            .font(.footnote.weight(.semibold))
                             .foregroundStyle(.secondary)
                         Text(upcoming.course.name)
-                            .font(.headline)
+                            .font(.title3.weight(.semibold))
                         HStack(spacing: 10) {
                             Text(upcoming.startText).monospacedDigit()
                             if !upcoming.course.place.isEmpty {
                                 Label(upcoming.course.place, systemImage: "location")
                             }
                         }
-                        .font(.caption)
+                        .font(.subheadline)
                         .foregroundStyle(.secondary)
                     }
                     Spacer()
                     Text(countdownText(to: upcoming))
-                        .font(.caption.monospacedDigit())
+                        .font(.footnote.monospacedDigit())
                         .foregroundStyle(.secondary)
                 }
             }
@@ -224,7 +230,7 @@ struct AgendaView: View {
         content()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(14)
-            .background(.background.secondary, in: RoundedRectangle(cornerRadius: 14))
+            .campusCard(radius: 16)
     }
 
     // MARK: - 时间轴
@@ -239,7 +245,7 @@ struct AgendaView: View {
         return VStack(alignment: .leading, spacing: 0) {
             if !todaysCourses.isEmpty {
                 Text("今日课程")
-                    .font(.footnote.weight(.medium))
+                    .font(.subheadline.weight(.semibold))
                     .foregroundStyle(.secondary)
                     .padding(.bottom, 8)
             }
@@ -261,7 +267,7 @@ struct AgendaView: View {
                 .fill(.tint)
                 .frame(width: 6, height: 6)
             Text("现在")
-                .font(.caption2.weight(.medium))
+                .font(.footnote.weight(.medium))
                 .foregroundStyle(.tint)
             Rectangle()
                 .fill(.tint.opacity(0.35))
@@ -274,31 +280,27 @@ struct AgendaView: View {
         HStack(alignment: .top, spacing: 12) {
             VStack(alignment: .trailing, spacing: 2) {
                 Text(row.startText)
-                    .font(.subheadline.monospacedDigit())
+                    .font(.body.monospacedDigit())
                 Text(row.endText)
-                    .font(.caption2.monospacedDigit())
+                    .font(.footnote.monospacedDigit())
                     .foregroundStyle(.secondary)
             }
-            .frame(width: 52, alignment: .trailing)
+            .frame(width: timeWidth, alignment: .trailing)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(row.course.name)
-                    .font(.subheadline.weight(row.state == .next ? .semibold : .regular))
+                    .font(.body.weight(row.state == .next ? .semibold : .regular))
                     .strikethrough(row.state == .done, color: .secondary)
-                HStack(spacing: 8) {
-                    if !row.course.place.isEmpty {
-                        Text(row.course.place)
-                    }
-                    if !row.course.teacher.isEmpty {
-                        Text(row.course.teacher)
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { details(row) }.fixedSize(horizontal: true, vertical: false)
+                    VStack(alignment: .leading, spacing: 3) { details(row) }
                 }
-                .font(.caption2)
+                .font(.footnote)
                 .foregroundStyle(.secondary)
 
                 if row.state == .next {
                     Text("下一节")
-                        .font(.system(size: 9))
+                        .font(.caption.weight(.medium))
                         .padding(.horizontal, 5)
                         .padding(.vertical, 1)
                         .background(.tint.opacity(0.15), in: Capsule())
@@ -309,6 +311,12 @@ struct AgendaView: View {
         }
         .padding(.vertical, 8)
         .opacity(row.state == .done ? 0.5 : 1)
+    }
+
+    @ViewBuilder
+    private func details(_ row: AgendaBuilder.CourseRow) -> some View {
+        if !row.course.place.isEmpty { Text(row.course.place) }
+        if !row.course.teacher.isEmpty { Text(row.course.teacher) }
     }
 
     // MARK: - 文案

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// 座位预约：先看有没有学习通登录态，再列房间。
@@ -5,24 +6,27 @@ struct SeatListView: View {
     @State private var rooms: [SeatRoom] = []
     @State private var errorText: String?
     @State private var loading = false
-    @State private var day: Date = Date()
+    @State private var day = SeatBookingDay.today
+    @State private var reference = Date()
+    @Environment(\.scenePhase) private var scenePhase
     @State private var hasSession = false
     @State private var bookingRoom: SeatRoom?
     @State private var requestID = UUID()
 
-    private var dayText: String {
-        let formatter = DateFormatter()
-        formatter.calendar = Calendar(identifier: .gregorian)
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd"
-        return formatter.string(from: day)
-    }
+    private var dayText: String { day.key(at: reference) }
 
     var body: some View {
         List {
             Section {
-                DatePicker("日期", selection: $day, displayedComponents: .date)
-                    .onChange(of: day) { _, _ in load() }
+                Picker("日期", selection: $day) {
+                    ForEach(SeatBookingDay.allCases, id: \.self) { option in
+                        let label = String(option.key(at: reference).suffix(5)).replacingOccurrences(of: "-", with: "/")
+                        Text("\(option.title)  \(label)")
+                            .tag(option)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .onChange(of: day) { _, _ in load() }
             }
             .listRowBackground(CampusRowBackground())
 
@@ -100,6 +104,18 @@ struct SeatListView: View {
         }
         .refreshable { load() }
         .task { load() }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { checkDay() }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: UIApplication.significantTimeChangeNotification)) { _ in
+            checkDay()
+        }
+    }
+
+    private func checkDay() {
+        guard dayText != day.key(at: Date()) else { return }
+        bookingRoom = nil
+        load()
     }
 
     // MARK: - 行与空位
@@ -107,6 +123,7 @@ struct SeatListView: View {
     @ViewBuilder
     private func roomRow(_ room: SeatRoom) -> some View {
         Button {
+            guard dayText == day.key(at: Date()) else { checkDay(); return }
             bookingRoom = room
         } label: {
         VStack(alignment: .leading, spacing: 3) {
@@ -128,6 +145,7 @@ struct SeatListView: View {
     }
 
     private func load() {
+        reference = Date()
         let revision = UUID()
         requestID = revision
         loading = true

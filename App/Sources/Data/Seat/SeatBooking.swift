@@ -171,3 +171,26 @@ enum SeatBooking {
         return String(text[captured])
     }
 }
+
+/// 按校园当地自然日计算预约日期，跨月、跨年沿用公历。
+enum SeatBookingDay: Int, CaseIterable {
+    case today, tomorrow
+
+    var title: String { self == .today ? "今天" : "明天" }
+
+    func key(at now: Date) -> String {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "Asia/Shanghai")!
+        let date = calendar.date(byAdding: .day, value: rawValue, to: now)!
+        let format = DateFormatter()
+        format.locale = Locale(identifier: "en_US_POSIX")
+        format.calendar = calendar
+        format.timeZone = calendar.timeZone
+        format.dateFormat = "yyyy-MM-dd"
+        return format.string(from: date)
+    }
+
+    static func allows(_ day: String, at now: Date = Date()) -> Bool {
+        allCases.contains { $0.key(at: now) == day }
+    }
+}

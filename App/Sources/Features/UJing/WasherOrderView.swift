@@ -393,11 +393,7 @@ final class WasherOrderState: ObservableObject {
             message = "请先查看或完成当前订单。"
             return false
         }
-        if order.closed {
-            lastResult = order.deviceText + " · " + order.statusText
-            if !orderID.isEmpty { finishOrder() }
-            return true
-        }
+        guard !order.closed else { return false }
         if orderID == String(order.id) { return true }
         lastResult = ""
         orderID = String(order.id)
@@ -828,20 +824,44 @@ private struct WasherHistoryView: View {
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         List(state.history) { order in
-            Button {
-                if state.openHistoryOrder(order) {
-                    dismiss()
-                    if !order.closed { Task { await state.refreshCurrentOrder() } }
+            Group {
+                if order.closed || (!state.orderID.isEmpty && state.orderID != String(order.id)) {
+                    summary(order)
+                } else {
+                    Button {
+                        if state.openHistoryOrder(order) {
+                            dismiss()
+                            Task { await state.refreshCurrentOrder() }
+                        }
+                    } label: {
+                        HStack {
+                            summary(order)
+                            Spacer()
+                            Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(state.busy)
                 }
-            } label: {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text(order.deviceText).foregroundStyle(.primary)
-                    Text(order.statusText).foregroundStyle(.secondary)
-                    Text(order.createAtText).font(.caption).foregroundStyle(.secondary)
-                }
-            }.disabled(state.busy || (!state.orderID.isEmpty && state.orderID != String(order.id)))
+            }
+            .listRowBackground(CampusRowBackground())
         }
         .campusPage()
         .navigationTitle("洗衣订单")
+    }
+
+    private func summary(_ order: UJingModels.WasherOrder) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(order.deviceText).font(.headline).foregroundStyle(.primary)
+            HStack {
+                Text(order.statusText)
+                Spacer()
+                Text(order.createAtText).monospacedDigit()
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        .padding(.vertical, 3)
     }
 }

@@ -186,6 +186,9 @@ enum SeatAPI {
         roomID: String, day: String, start: String, end: String,
         seatNum: String, salt: String
     ) async throws -> String {
+        guard SeatBookingDay.allows(day) else {
+            throw SeatError.message("仅支持预约今天或明天，请重新选择日期")
+        }
         var fields = SeatBooking.submitParams(
             roomID: roomID, day: day, start: start, end: end, seatNum: seatNum
         )
