@@ -13,6 +13,36 @@ final class UJingRechargeTests: XCTestCase {
         UJingAPI.UJingResult(code: 0, message: "", data: data)
     }
 
+    // 合成小票，无网络请求。
+    func testTicketRequiresExactSchoolAndSubject() throws {
+        let id = UJingAPI.defaultSubjectID
+        var data: [String: Any] = ["serviceSubjectId": id, "serviceSubjectName": "天津工业大学",
+                                   "rechargeBalance": 999, "giftBalance": 0, "channelBalance": 999]
+        let ticket = try XCTUnwrap(UJingRecharge.Ticket(result(data)))
+        XCTAssertEqual(ticket.itemsPath, "app/bill/recharge/itemV2?serviceSubjectId=\(id)")
+        let item = UJingRecharge.Item(id: 1, priceFen: 200, giftFen: 0)
+        XCTAssertEqual(ticket.requestBody(for: item)["serviceSubjectId"] as? Int, id)
+        XCTAssertEqual(ticket.requestBody(for: item)["totalFee"] as? Int, 200)
+        let other = id + 1
+        let options = result(["list": [["id": 1, "price": 200, "serviceSubjectId": other]]])
+        XCTAssertTrue(UJingRecharge.items(options, ticket: ticket).isEmpty)
+        XCTAssertFalse(ticket.acceptsOrder(result(["serviceSubjectId": other])))
+        XCTAssertFalse(ticket.acceptsOrder(result(["payInfo": ["serviceSubjectId": other]])))
+        data["serviceSubjectName"] = "天津工业大学.天津工业大学"
+        XCTAssertNil(UJingRecharge.Ticket(result(data)))
+        data["serviceSubjectName"] = nil
+        XCTAssertNil(UJingRecharge.Ticket(result(data)))
+        data["serviceSubjectName"] = "天津工业大学"
+        data["serviceSubjectId"] = other
+        XCTAssertNil(UJingRecharge.Ticket(result(data)))
+        data["serviceSubjectId"] = nil
+        XCTAssertNil(UJingRecharge.Ticket(result(data)))
+        data["serviceSubjectId"] = String(id)
+        XCTAssertNotNil(UJingRecharge.Ticket(result(data)))
+        data["isDisable"] = 1
+        XCTAssertNil(UJingRecharge.Ticket(result(data)))
+    }
+
     // MARK: - 档位
 
     func testParsesItemsAndSortsByPrice() {

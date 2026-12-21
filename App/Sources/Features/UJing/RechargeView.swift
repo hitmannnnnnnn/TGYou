@@ -4,7 +4,9 @@ import SwiftUI
 struct RechargeView: View {
     @Environment(\.scenePhase) private var phase
     @State private var items: [UJingRecharge.Item] = []
-    @State private var balanceText = "—"
+    @State private var ticket: UJingRecharge.Ticket?
+    @State private var verifiedToken = ""
+    private let unverified = "未能核实天津工业大学店铺，请到 U 净查看店铺小票。"
     @State private var loading = false
     @State private var busy = false
     @State private var message = ""
@@ -23,9 +25,10 @@ struct RechargeView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("当前余额", value: balanceText)
+                LabeledContent("适用店铺", value: ticket?.name ?? "待核实")
+                LabeledContent("当前余额", value: ticket?.balanceText ?? "—")
             } header: {
-                Text("U 净余额")
+                Text("店铺小票")
             }
             .listRowBackground(CampusRowBackground())
 
@@ -35,13 +38,17 @@ struct RechargeView: View {
             }
             if useOfficialApp {
                 Section {
-                    Text("请打开 U 净 App，在余额页面充值。")
+                    Text("请在 U 净的购票记录中核对店铺。")
                     Button("刷新余额") { Task { await refreshBalance() } }
                 }
                 .listRowBackground(CampusRowBackground())
             } else if hasPayment {
                 Section {
                     Button("打开支付宝支付 \(paymentAmount)") {
+                        guard account.loggedIn, account.token == verifiedToken, ticket != nil else {
+                            invalidate()
+                            return
+                        }
                         awaitingReturn = true
                         if let sdkOrder {
                             TGRechargePay(sdkOrder)
@@ -54,7 +61,7 @@ struct RechargeView: View {
                             }
                         }
                     }
-                    .disabled(awaitingReturn)
+                    .disabled(awaitingReturn || loading)
                     Button("查询充值结果") { Task { await checkPayment() } }
                     Button("返回金额选择") {
                         sdkOrder = nil; cashier = nil
@@ -80,7 +87,7 @@ struct RechargeView: View {
                 .listRowBackground(CampusRowBackground())
             }
         }
-        .confirmationDialog("确认充值", isPresented: Binding(
+        .confirmationDialog("确认购买天津工业大学店铺小票", isPresented: Binding(
             get: { pendingItem != nil }, set: { if !$0 { pendingItem = nil } }
         ), titleVisibility: .visible, presenting: pendingItem) { item in
             Button("支付宝充值 \(item.priceText)") { Task { await create(item) } }
@@ -106,50 +113,66 @@ struct RechargeView: View {
         .refreshable { await load() }
     }
 
+    private func invalidate() {
+        items = []
+        ticket = nil
+        verifiedToken = ""
+        pendingItem = nil
+        sdkOrder = nil
+        cashier = nil
+        awaitingReturn = false
+        message = unverified
+    }
+
+    private func readTicket(_ token: String) async -> UJingRecharge.Ticket? {
+        guard !token.isEmpty, let result = try? await UJingAPI.balance(
+            token: token, subjectID: UJingAPI.defaultSubjectID
+        ), account.loggedIn, account.token == token, !Task.isCancelled else { return nil }
+        return UJingRecharge.Ticket(result)
+    }
+
     private func load() async {
-        guard account.loggedIn else {
-            message = "请先登录 U净"
-            return
-        }
-        guard !loading, !busy else { return }
-        message = ""
+        guard !loading, !busy, !hasPayment else { return }
+        invalidate()
         loading = true
         defer { loading = false }
+        let token = account.token
+        guard let current = await readTicket(token) else { return }
+        ticket = current
         do {
-            let result = try await UJingAPI.rechargeItems(token: account.token)
-            items = UJingRecharge.items(result)
-            if items.isEmpty {
-                message = result.message.isEmpty ? "读取档位失败" : result.message
-            }
-            await refreshBalance()
+            let result = try await UJingAPI.rechargeItems(token: token, ticket: current)
+            guard token == account.token, !Task.isCancelled else { invalidate(); return }
+            items = UJingRecharge.items(result, ticket: current)
+            guard !items.isEmpty else { message = "未获取到本店可用的充值金额"; return }
+            verifiedToken = token
+            message = ""
         } catch {
-            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            message = "暂时无法读取充值金额"
         }
     }
 
     private func refreshBalance() async {
-        guard account.loggedIn else { return }
-        if let result = try? await UJingAPI.balance(
-            token: account.token, subjectID: account.serviceSubjectID
-        ), let parsed = UJingModels.balance(result) {
-            balanceText = parsed.totalText
-        }
+        guard let current = await readTicket(verifiedToken) else { invalidate(); return }
+        ticket = current
     }
 
     private func create(_ item: UJingRecharge.Item) async {
-        guard account.loggedIn, !busy, !hasPayment, !useOfficialApp, items.contains(item) else { return }
+        guard !loading, !busy, !hasPayment, !useOfficialApp, items.contains(item) else { return }
         busy = true
         message = ""
         defer { busy = false }
+        let token = verifiedToken
+        guard account.token == token, let current = await readTicket(token),
+              current.id == ticket?.id else { invalidate(); return }
+        ticket = current
         do {
-            let result = try await UJingAPI.rechargeCreate(
-                token: account.token, totalFeeFen: item.priceFen,
-                channel: "alipay", subjectID: account.serviceSubjectID
-            )
+            let result = try await UJingAPI.rechargeCreate(token: token, ticket: current, item: item)
+            guard account.token == token, !Task.isCancelled else { invalidate(); return }
             guard result.ok else {
                 message = result.message.isEmpty ? "创建充值单失败" : result.message
                 return
             }
+            guard current.acceptsOrder(result) else { invalidate(); return }
             sdkOrder = UJingRecharge.sdkOrder(result)
             cashier = UJingRecharge.checkoutURL(result)
             guard hasPayment else {
@@ -167,14 +190,11 @@ struct RechargeView: View {
         guard account.loggedIn, !busy, hasPayment else { return }
         busy = true
         defer { busy = false }
-        // 接口只返回最近一单，不把其他订单的成功状态当成本单凭证。
-        let status = try? await UJingAPI.rechargeLastStatus(token: account.token)
+        // 最近一单可能属于其他店铺，只展示重新核实的目标小票余额。
         await refreshBalance()
-        if let status, UJingRecharge.paid(status) {
-            sdkOrder = nil; cashier = nil
-            message = "最近一笔充值已支付，请核对余额。"
-        } else {
-            message = "暂未确认到账，请核对余额。若收银台未显示，请前往 U 净查看订单。"
-        }
+        guard ticket != nil else { return }
+        sdkOrder = nil
+        cashier = nil
+        message = "已刷新天津工业大学小票余额，付款结果请核对 U 净购票记录。"
     }
 }

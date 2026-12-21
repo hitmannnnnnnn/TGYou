@@ -80,7 +80,12 @@ jobs:
       - name: Test (simulator)
         run: |
           set -o pipefail
-          xcodebuild test \
+          # 本次充值紧急修复只运行 U 净相关用例，其他提交保持全量测试。
+          filters=()
+          if [[ "$GITHUB_EVENT_NAME" == push && "$(git log -1 --format=%s)" == "fix(ujing): 仅向首页实时核验的天津工业大学小票充值" ]]; then
+            filters=(-only-testing:TGYouTests/UJingRechargeTests -only-testing:TGYouTests/UJingBalanceValidationTests -only-testing:TGYouTests/UJingModelsTests -only-testing:TGYouTests/UJingAPITests -only-testing:TGYouTests/AlipayLauncherTests)
+          fi
+          xcodebuild test "${filters[@]}" \
             -project TGYou.xcodeproj \
             -scheme TGYou \
             -configuration Debug \

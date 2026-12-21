@@ -8,6 +8,45 @@ import Foundation
 ///   · `GET bill/rechargeOrder/lastStatus`  → 支付状态，`status == 2` 表示已支付
 enum UJingRecharge {
 
+    /// 只能由首页所查的小票实时余额生成，登录主体不能用于购票。
+    struct Ticket {
+        let id: Int
+        let name: String
+        let balanceText: String
+
+        init?(_ result: UJingAPI.UJingResult) {
+            guard let balance = UJingModels.balance(result), let data = result.object,
+                  let id = Int(UJingRecharge.string(data["serviceSubjectId"])),
+                  id == UJingAPI.defaultSubjectID,
+                  let name = data["serviceSubjectName"] as? String,
+                  name == "天津工业大学",
+                  data["isDisable"] == nil || UJingRecharge.string(data["isDisable"]) == "0"
+            else { return nil }
+            self.id = id
+            self.name = name
+            balanceText = balance.totalText
+        }
+
+        func matches(_ data: [String: Any]) -> Bool {
+            if let value = data["serviceSubjectId"], UJingRecharge.string(value) != String(id) { return false }
+            if let value = data["serviceSubjectName"], (value as? String) != name { return false }
+            return true
+        }
+
+        var itemsPath: String { "app/bill/recharge/itemV2?serviceSubjectId=\(id)" }
+
+        func requestBody(for item: Item) -> [String: Any] {
+            ["serviceSubjectId": id, "totalFee": item.priceFen, "channel": "alipay",
+             "redPacketId": 0, "branchType": 0, "payVersion": 1]
+        }
+
+        func acceptsOrder(_ result: UJingAPI.UJingResult) -> Bool {
+            guard result.ok, let data = result.object, matches(data) else { return false }
+            let pay = data["payInfo"] as? [String: Any] ?? WasherOrder.jsonObject(UJingRecharge.string(data["payInfo"]))
+            return pay.map { matches($0) } ?? true
+        }
+    }
+
     /// 一个充值档位
     struct Item: Identifiable, Equatable {
         var id: Int
@@ -27,11 +66,12 @@ enum UJingRecharge {
     }
 
     /// 解析档位列表
-    static func items(_ result: UJingAPI.UJingResult) -> [Item] {
+    static func items(_ result: UJingAPI.UJingResult, ticket: Ticket? = nil) -> [Item] {
         guard result.ok, let data = result.object else { return [] }
+        guard ticket?.matches(data) != false else { return [] }
         let list = (data["list"] as? [Any]) ?? (data["data"] as? [Any]) ?? []
         return list.compactMap { element in
-            guard let item = element as? [String: Any] else { return nil }
+            guard let item = element as? [String: Any], ticket?.matches(item) != false else { return nil }
             let id = int(item["id"])
             let price = int(item["price"])
             guard id > 0, price > 0 else { return nil }

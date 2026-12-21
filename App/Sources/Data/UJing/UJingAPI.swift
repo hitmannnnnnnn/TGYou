@@ -370,9 +370,9 @@ enum UJingAPI {
     }
 
     /// 店铺小票充值档位。`data.list[].{id, price(分), giftAmount(分)}`
-    static func rechargeItems(token: String) async throws -> UJingResult {
+    static func rechargeItems(token: String, ticket: UJingRecharge.Ticket) async throws -> UJingResult {
         try await call(
-            method: "GET", path: "app/bill/recharge/itemV2",
+            method: "GET", path: ticket.itemsPath,
             appCode: codeWasher, token: token, h5: false
         )
     }
@@ -383,20 +383,12 @@ enum UJingAPI {
     /// `{serviceSubjectId, totalFee, channel, redPacketId, branchType, payVersion}`。
     /// ★ 字段是 `channel` / `totalFee`（分），不是 payChannel / itemId。
     static func rechargeCreate(
-        token: String, totalFeeFen: Int, channel: String, subjectID: Int
+        token: String, ticket: UJingRecharge.Ticket, item: UJingRecharge.Item
     ) async throws -> UJingResult {
         try await call(
             method: "POST", path: "bill/recharge/create",
             appCode: codeWasher, token: token,
-            body: [
-                "serviceSubjectId": subjectID,
-                "totalFee": totalFeeFen,
-                "channel": channel,
-                "redPacketId": 0,
-                "branchType": 0,
-                "payVersion": 1,
-            ],
-            h5: false
+            body: ticket.requestBody(for: item), h5: false
         )
     }
 
