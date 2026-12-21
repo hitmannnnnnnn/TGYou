@@ -229,6 +229,7 @@ struct PowerView: View {
         }
     }
 
+    @ViewBuilder
     private var trendSection: some View {
         let daily = model.dailyUsage
         let points = PowerTrend.fortnight(daily)
