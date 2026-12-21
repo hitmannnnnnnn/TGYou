@@ -12,24 +12,32 @@ struct RootView: View {
         @Bindable var model = model
         let theme = AppTheme.resolve(model.settings.themeMode)
 
-        Group {
-            if opening && !reduceMotion {
+        let showingLaunch = opening && !reduceMotion
+        ZStack {
+            Group {
+                if !model.welcome.completed {
+                    WelcomeView()
+                } else if model.isLoggedIn {
+                    MainTabView()
+                } else {
+                    LoginView()
+                }
+            }
+            .allowsHitTesting(!showingLaunch)
+            .accessibilityHidden(showingLaunch)
+
+            if showingLaunch {
                 CampusLaunchView()
                     .transition(.opacity)
-            } else if !model.welcome.completed {
-                WelcomeView()
-            } else if model.isLoggedIn {
-                MainTabView()
-            } else {
-                LoginView()
+                    .zIndex(1)
             }
         }
         .environment(model)
         .task {
-            if !reduceMotion {
-                try? await Task.sleep(for: .milliseconds(920))
-            }
-            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.26)) { opening = false }
+            guard showingLaunch else { opening = false; return }
+            // 首屏在遮罩下提前布局。淡入 300 ms、停留 450 ms、淡出 250 ms。
+            do { try await Task.sleep(for: .milliseconds(750)) } catch { return }
+            withAnimation(.easeInOut(duration: 0.25)) { opening = false }
         }
         .preferredColorScheme(theme.colorScheme)
         .sheet(isPresented: $model.isCaptchaPresented) {

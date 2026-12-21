@@ -114,31 +114,21 @@ struct CampusMark: View {
 }
 
 struct CampusLaunchView: View {
-    @Environment(\.campusTheme) private var theme
     @State private var appear = false
 
     var body: some View {
         ZStack {
             CampusBackdrop()
-            RadialGradient(colors: [theme.accent.opacity(0.2), .clear],
-                           center: .center, startRadius: 0, endRadius: 290).ignoresSafeArea()
-            VStack(spacing: 24) {
-                CampusMark(size: 96)
-                    .background {
-                        ForEach(0..<2, id: \.self) { ring in
-                            Circle().stroke(theme.accent, lineWidth: 1.2)
-                                .scaleEffect(appear ? 3.4 : 1)
-                                .opacity(appear ? 0 : 0.55)
-                                .animation(.easeOut(duration: 0.7).delay(Double(ring) * 0.16), value: appear)
-                        }
-                    }
-                    .scaleEffect(appear ? 1 : 0.68)
-                    .animation(.spring(duration: 0.62, bounce: 0.24), value: appear)
-                Text("TGYou").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    .opacity(appear ? 1 : 0).offset(y: appear ? 0 : 10)
-                    .animation(.easeOut(duration: 0.35).delay(0.15), value: appear)
+            VStack(spacing: 14) {
+                CampusMark(size: 84)
+                Text("TGYou")
+                    .font(.system(.title, design: .rounded, weight: .bold))
             }
+            .scaleEffect(appear ? 1 : 0.94)
+            .opacity(appear ? 1 : 0)
         }
-        .onAppear { appear = true }
+        .onAppear {
+            withAnimation(.easeOut(duration: 0.30)) { appear = true }
+        }
     }
 }
