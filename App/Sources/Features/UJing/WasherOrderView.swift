@@ -163,22 +163,36 @@ struct WasherOrderView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if state.orderID.isEmpty, state.selected != nil, state.canPay {
-                Button {
-                    Task { await state.createOrder() }
-                } label: {
-                    HStack {
-                        if state.busy { ProgressView().tint(.white) }
-                        Text(state.busy ? state.stepText : "立即下单 · \(state.totalText)")
-                            .font(.body.weight(.semibold)).monospacedDigit()
+                HStack(spacing: 16) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("合计").font(.caption).foregroundStyle(.secondary)
+                        Text(state.totalText).font(.title3.bold()).monospacedDigit()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 50)
-                    .foregroundStyle(.white)
-                    .background(theme.accent, in: Capsule())
+                    .layoutPriority(1)
+                    Spacer(minLength: 0)
+                    Button {
+                        Task { await state.createOrder() }
+                    } label: {
+                        HStack(spacing: 6) {
+                            if state.busy { ProgressView().tint(.white) }
+                            Text(state.busy ? state.stepText : "立即下单")
+                                .font(.headline)
+                        }
+                        .padding(.horizontal, 20)
+                        .frame(minWidth: 132, minHeight: 46)
+                        .foregroundStyle(.white)
+                        .background(theme.button, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(state.busy || state.device?.orderEnabled != true)
+                    .opacity(state.device?.orderEnabled == true ? 1 : 0.55)
                 }
-                .buttonStyle(.plain)
-                .disabled(state.busy || state.device?.orderEnabled != true)
-                .padding(.horizontal, 20).padding(.vertical, 10)
-                .background(.regularMaterial)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 10)
+                .background(theme.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .shadow(color: .black.opacity(0.10), radius: 10, y: 3)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 8)
             }
         }
         .campusPage()
@@ -241,18 +255,26 @@ private struct WasherModeCard: View {
                 state.addonSelection.removeAll()
                 state.selected = program
             } label: {
-                HStack(spacing: 8) {
-                    Text(program.name)
-                    if program.minutes > 0 { Text("· \(program.minutes) 分钟") }
-                    Spacer(minLength: 4)
-                    Text(program.priceText).monospacedDigit()
+                HStack(spacing: 12) {
                     Image(systemName: selected ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(selected ? theme.accent : Color.secondary.opacity(0.55))
                         .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(program.name).font(.headline)
+                        if program.minutes > 0 {
+                            Text("\(program.minutes) 分钟").font(.subheadline).foregroundStyle(.secondary)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                    Text(program.priceText).font(.headline).monospacedDigit()
+                        .foregroundStyle(selected ? theme.accent : Color.primary)
+                        .layoutPriority(1)
                 }
-                .font(.body.weight(.semibold))
-                .foregroundStyle(Color.primary)
-                .padding(.horizontal, 14).frame(minHeight: 56)
-                .background(selected ? theme.accent.opacity(0.09) : Color.clear)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(minHeight: 60)
+                .background(selected ? theme.accent.opacity(0.10) : Color.clear)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
@@ -264,8 +286,7 @@ private struct WasherModeCard: View {
             }
         }
         .background(theme.surface)
-        .clipShape(RoundedRectangle(cornerRadius: 16))
-        .overlay(RoundedRectangle(cornerRadius: 16).strokeBorder(selected ? theme.accent : .clear, lineWidth: 1.5))
+        .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
     }
 
     private func addonRow(_ feature: WasherAddons.Feature) -> some View {
@@ -280,11 +301,11 @@ private struct WasherModeCard: View {
                 HStack {
                     Text(feature.name)
                     Spacer()
-                    if let option { Text(option.priceText).monospacedDigit() }
+                    if let option { Text(option.priceText).monospacedDigit().foregroundStyle(.secondary) }
                 }
             }
-            .font(.body.weight(.medium))
-            .tint(.green)
+            .font(.subheadline.weight(.medium))
+            .tint(theme.accent)
             .frame(minHeight: 52)
             if choice != nil, feature.paidOptions.count > 1 {
                 Picker("用量", selection: Binding(
@@ -296,7 +317,7 @@ private struct WasherModeCard: View {
                     }
                 }.pickerStyle(.menu)
             }
-        }.padding(.horizontal, 14)
+        }.padding(.horizontal, 16)
     }
 }
 
