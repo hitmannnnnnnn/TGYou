@@ -1,30 +1,17 @@
 import SwiftUI
 
-/// 店铺小票充值：选档位 → 建单 → 支付宝付款 → 回本页自动查结果。
-///
-/// 说明两句实话：
-///  · 充值只能用支付宝（平台侧配置），余额够不够都走这条路；
-///  · 支付结果以 `bill/rechargeOrder/lastStatus` 的 `status == 2` 为准，
-///    不靠支付宝回跳，所以付完回来会自动刷新。
+/// 充值档位、支付宝支付和最近一笔订单状态。
 struct RechargeView: View {
-    @Environment(AppModel.self) private var model
+    @Environment(\.scenePhase) private var phase
     @State private var items: [UJingRecharge.Item] = []
     @State private var balanceText = "—"
     @State private var loading = false
     @State private var busy = false
     @State private var message = ""
-    @State private var failed = false
-    @State private var alipayURL: URL?
-    @State private var alipayTargets: [URL] = []
-    /// 已选档位（换渠道时要用同一个金额重新建单）
     @State private var pendingItem: UJingRecharge.Item?
-    /// 支付参数原文（白屏时反馈用）
-    @State private var payRaw = ""
-    @State private var copied = false
-    /// 轮换尝试的下一个候选下标
-    @State private var attempt = 0
-    /// 微信支付唤起地址
-    @State private var wechatURL: URL?
+    @State private var awaitingReturn = false
+    @State private var paymentTargets: [URL] = []
+    @State private var paymentAmount = ""
 
     private let store = UJingStore()
 
@@ -36,145 +23,59 @@ struct RechargeView: View {
                 LabeledContent("当前余额", value: balanceText)
             } header: {
                 Text("小票余额")
-            } footer: {
-                Text("充值的钱进 U净 小票余额，取水、洗浴都从这里扣。")
             }
             .listRowBackground(CampusRowBackground())
 
-            if loading && items.isEmpty {
-                Section {
-                    HStack { Spacer(); ProgressView("读取档位…"); Spacer() }
-                }
-                .listRowBackground(CampusRowBackground())
-            } else if items.isEmpty {
-                Section {
-                    ContentUnavailableView(
-                        "没有可用的充值档位",
-                        systemImage: "creditcard",
-                        description: Text(message.isEmpty ? "请稍后重试" : message)
-                    )
-                }
-                .listRowBackground(CampusRowBackground())
-            } else {
-                Section {
-                    ForEach(items) { item in
-                        Button {
-                            Task { await create(item) }
-                        } label: {
-                            HStack {
-                                Text(item.titleText).font(.subheadline)
-                                Spacer()
-                                Text(item.priceText)
-                                    .font(.subheadline.monospacedDigit())
-                                    .foregroundStyle(.secondary)
-                            }
-                            .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(busy)
-                    }
-                } header: {
-                    Text("选择充值金额")
-                }
-                .listRowBackground(CampusRowBackground())
-            }
-
-            if let item = pendingItem {
-                Section {
-                    Button {
-                        Task { await create(item, channel: "alipay") }
-                    } label: {
-                        Label("用支付宝支付", systemImage: "creditcard")
-                    }
-                    .disabled(busy)
-
-                    Button {
-                        Task { await create(item, channel: "alipayF2F") }
-                    } label: {
-                        Label("用支付宝当面付", systemImage: "creditcard")
-                    }
-                    .disabled(busy)
-
-                    Button {
-                        Task { await create(item, channel: "wechatPay") }
-                    } label: {
-                        Label("用微信支付", systemImage: "message")
-                    }
-                    .disabled(busy)
-
-                    if !payRaw.isEmpty {
-                        Button {
-                            UIPasteboard.general.string = payRaw
-                            copied = true
-                        } label: {
-                            Label(copied ? "已复制支付参数" : "复制支付参数（白屏时反馈用）",
-                                  systemImage: "doc.on.doc")
-                        }
-                        Text(String(payRaw.prefix(200)))
-                            .font(.system(size: 10))
-                            .foregroundStyle(.tertiary)
-                            .textSelection(.enabled)
-                    }
-                } header: {
-                    Text("支付方式")
-                } footer: {
-                    Text("支付宝：白屏时返回再点一次会换一种参数形态。微信：若提示「商户支付下单id非法」，说明参数属于官方小程序，本 App 无法完成。")
-                }
-                .listRowBackground(CampusRowBackground())
-            }
-
-            if let url = wechatURL {
-                Section {
-                    Button {
-                        WeChatLauncher.open(url) { ok in
-                            if !ok {
-                                message = "打不开微信。可能是没安装，或不是微信登记的调用方。"
-                                failed = true
-                            }
-                        }
-                    } label: {
-                        Label("打开微信支付", systemImage: "message.fill")
-                            .fontWeight(.semibold)
-                    }
-                } footer: {
-                    Text(PaymentGuidance.wechatMismatch)
-                }
-                .listRowBackground(CampusRowBackground())
-            }
-
-            if let url = alipayURL {
-                Section {
-                    Button {
-                        AlipayLauncher.openRotating(alipayTargets, attempt: &attempt) { n, total, ok in
-                            if ok {
-                                message = "已用第 \(n)/\(total) 种参数形态拉起支付宝。若仍白屏，返回后再点一次换下一种。"
-                            } else {
-                                message = "打不开支付宝。可能是没安装，或系统拦了这个跳转。"
-                                failed = true
-                            }
-                        }
-                    } label: {
-                        HStack {
-                            if busy { ProgressView().controlSize(.small) }
-                            Label(busy ? "等待支付结果…" : "用支付宝支付",
-                                  systemImage: "arrow.up.right.square")
-                                .fontWeight(.semibold)
-                        }
-                    }
-                    .disabled(busy)
-                } footer: {
-                    Text("付完回到本页会自动查询；充值结果以服务端为准。")
-                }
-                .listRowBackground(CampusRowBackground())
-            }
-
             if !message.isEmpty {
+                Section { Text(message).font(.subheadline) }
+                    .listRowBackground(CampusRowBackground())
+            }
+            if !paymentTargets.isEmpty {
                 Section {
-                    Text(message)
-                        .font(.footnote)
-                        .foregroundStyle(failed ? .red : .secondary)
+                    Button("打开支付宝支付 \(paymentAmount)") {
+                        awaitingReturn = true
+                        AlipayLauncher.openFirstAvailable(paymentTargets) { ok in
+                            if !ok {
+                                awaitingReturn = false
+                                message = "无法打开支付宝"
+                            }
+                        }
+                    }
+                    Button("查询充值结果") { Task { await checkPayment() } }
+                    Button("返回金额选择") {
+                        paymentTargets = []
+                        awaitingReturn = false
+                        message = "已付款请先核对余额，避免重复充值。"
+                    }
                 }
+                .disabled(busy)
                 .listRowBackground(CampusRowBackground())
+            } else if busy {
+                ProgressView("正在创建充值单…")
+            } else if loading && items.isEmpty {
+                ProgressView("读取档位…")
+            } else if items.isEmpty {
+                Button("重新获取充值金额") { Task { await load() } }
+            } else {
+                Section("选择充值金额") {
+                    ForEach(items) { item in
+                        Button(item.titleText) { pendingItem = item }
+                    }
+                }
+                .disabled(loading)
+                .listRowBackground(CampusRowBackground())
+            }
+        }
+        .confirmationDialog("确认充值", isPresented: Binding(
+            get: { pendingItem != nil }, set: { if !$0 { pendingItem = nil } }
+        ), titleVisibility: .visible, presenting: pendingItem) { item in
+            Button("支付宝充值 \(item.priceText)") { Task { await create(item) } }
+            Button("取消", role: .cancel) {}
+        }
+        .onChange(of: phase) { _, newPhase in
+            if newPhase == .active && awaitingReturn {
+                awaitingReturn = false
+                Task { await checkPayment() }
             }
         }
         .campusPage()
@@ -187,21 +88,20 @@ struct RechargeView: View {
     private func load() async {
         guard account.loggedIn else {
             message = "请先登录 U净"
-            failed = true
             return
         }
+        guard !loading, !busy else { return }
+        message = ""
         loading = true
         defer { loading = false }
         do {
             let result = try await UJingAPI.rechargeItems(token: account.token)
             items = UJingRecharge.items(result)
             if items.isEmpty {
-                failed = true
                 message = result.message.isEmpty ? "读取档位失败" : result.message
             }
             await refreshBalance()
         } catch {
-            failed = true
             message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
         }
     }
@@ -215,79 +115,41 @@ struct RechargeView: View {
         }
     }
 
-    private func create(_ item: UJingRecharge.Item, channel: String = "alipay") async {
-        guard account.loggedIn else { return }
+    private func create(_ item: UJingRecharge.Item) async {
+        guard account.loggedIn, !busy, paymentTargets.isEmpty, items.contains(item) else { return }
         busy = true
-        failed = false
         message = ""
-        alipayURL = nil
         defer { busy = false }
-
         do {
             let result = try await UJingAPI.rechargeCreate(
-                token: account.token,
-                totalFeeFen: item.priceFen,
-                channel: channel,
-                subjectID: account.serviceSubjectID
+                token: account.token, totalFeeFen: item.priceFen,
+                channel: "alipay", subjectID: account.serviceSubjectID
             )
             guard result.ok else {
-                failed = true
-                message = result.message.isEmpty
-                    ? "建单失败（\(result.code)）"
-                    : "建单失败（\(result.code)）：\(result.message)"
-                return
-            }
-            payRaw = WasherOrder.describe(result)
-            pendingItem = item
-            if channel == "wechatPay" {
-                if let params = WeChatLauncher.params(result), let url = WeChatLauncher.payURL(params) {
-                    message = "微信支付参数已就绪，点下面的按钮打开微信。"
-                    failed = false
-                    wechatURL = url
-                    alipayURL = nil
-                    return
-                }
-                message = "服务端没有返回可用的微信支付参数（渠道可能未开通）。"
-                failed = true
+                message = result.message.isEmpty ? "创建充值单失败" : result.message
                 return
             }
             let pay = UJingRecharge.payInfo(result)
-            let candidates = AlipayLauncher.targets(orderInfo: pay.orderInfo, url: pay.url)
-            if let target = candidates.first {
-                alipayTargets = candidates
-                alipayURL = target
-                message = "充值单已创建（\(item.priceText)），点「用支付宝支付」完成付款。"
-            } else {
-                failed = true
-                message = "服务端没有返回可用的支付参数。"
-            }
+            paymentAmount = item.priceText
+            paymentTargets = AlipayLauncher.targets(orderInfo: pay.orderInfo, url: pay.url)
+            if paymentTargets.isEmpty { message = "未获取到支付宝支付信息" }
         } catch {
-            failed = true
-            message = (error as? LocalizedError)?.errorDescription ?? error.localizedDescription
+            message = "未确认建单结果，请先核对订单。"
         }
     }
 
-    /// 付完回来轮询 `lastStatus`，最多 60 秒
-    private func pollPaid() async {
-        guard account.loggedIn else { return }
+    private func checkPayment() async {
+        guard account.loggedIn, !busy, !paymentTargets.isEmpty else { return }
         busy = true
-        failed = false
         defer { busy = false }
-
-        for _ in 0..<20 {
-            try? await Task.sleep(nanoseconds: 3_000_000_000)
-            guard let result = try? await UJingAPI.rechargeLastStatus(token: account.token) else {
-                continue
-            }
-            if UJingRecharge.paid(result) {
-                message = "充值成功"
-                failed = false
-                alipayURL = nil
-                await refreshBalance()
-                return
-            }
+        // 接口只返回最近一单，不把其他订单的成功状态当成本单凭证。
+        let status = try? await UJingAPI.rechargeLastStatus(token: account.token)
+        await refreshBalance()
+        if let status, UJingRecharge.paid(status) {
+            paymentTargets = []
+            message = "最近一笔充值已支付，请核对余额。"
+        } else {
+            message = "暂未确认到账，请稍后再查。"
         }
-        message = "还没查到充值结果。如果已经付过，稍后回来刷新；未支付的充值单会按平台规则失效。"
-        failed = true
     }
 }

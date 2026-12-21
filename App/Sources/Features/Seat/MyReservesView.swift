@@ -8,6 +8,11 @@ import SwiftUI
 ///   3、5 暂离/被监督 → 退座
 /// 其它状态不给动作（已完成/已取消/违约）。
 struct MyReservesView: View {
+    var scannedCode: String? = nil
+    @State private var receivedScan = false
+    @State private var hasSession = XuexitongCookieBridge.hasSession()
+    @State private var incomingCode: String?
+    @State private var capturedCode: String?
     @State private var reserves: [Reserve] = []
     @State private var loading = false
     @State private var busyID: String?
@@ -72,10 +77,11 @@ struct MyReservesView: View {
 
         /// 「12-07 08:00 – 10:00」；没有时间就空
         var timeText: String {
-            guard startMs > 0 else { return "" }
+            guard startMs > 0, endMs > startMs else { return "" }
             let formatter = DateFormatter()
             formatter.locale = Locale(identifier: "en_US_POSIX")
             formatter.dateFormat = "MM-dd HH:mm"
+            formatter.timeZone = TimeZone(identifier: "Asia/Shanghai")
             let start = formatter.string(from: Date(timeIntervalSince1970: Double(startMs) / 1000))
             formatter.dateFormat = "HH:mm"
             let end = formatter.string(from: Date(timeIntervalSince1970: Double(endMs) / 1000))
@@ -118,6 +124,18 @@ struct MyReservesView: View {
 
     var body: some View {
         List {
+            if !hasSession {
+                NavigationLink("登录学习通") { XuexitongView() }
+            } else if incomingCode != nil && !loading {
+                Section {
+                    if reserves.contains(where: { $0.scanAction != nil }) {
+                        Text("已扫到座位码，请选择对应的预约。")
+                    } else {
+                        Text("当前没有可签到或回座的预约")
+                    }
+                }
+                .listRowBackground(CampusRowBackground())
+            }
             if loading && reserves.isEmpty {
                 Section {
                     HStack {
@@ -129,7 +147,7 @@ struct MyReservesView: View {
                 .listRowBackground(CampusRowBackground())
             }
 
-            if reserves.isEmpty && !loading {
+            if hasSession && reserves.isEmpty && !loading {
                 Section {
                     ContentUnavailableView(
                         "没有预约记录",
@@ -161,9 +179,10 @@ struct MyReservesView: View {
                         Button {
                             pendingScan = reserve
                             pendingSignType = scan.signType
-                            showScanner = true
+                            if let code = incomingCode { handleScanned(code) }
+                            else { showScanner = true }
                         } label: {
-                            Label(scan.label, systemImage: "qrcode.viewfinder")
+                            Label(incomingCode == nil ? scan.label : (scan.signType == 1 ? "确认签到" : "确认回座"), systemImage: "qrcode.viewfinder")
                         }
                         .disabled(busyID != nil)
                     }
@@ -186,7 +205,7 @@ struct MyReservesView: View {
                 .listRowBackground(CampusRowBackground())
             }
 
-            if reserves.count > collapsedCount {
+            if showAll || hiddenCount > 0 {
                 Section {
                     Button {
                         withAnimation(.easeInOut(duration: 0.2)) { showAll.toggle() }
@@ -223,30 +242,65 @@ struct MyReservesView: View {
         .campusPage()
         .navigationTitle("我的预约")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await load() }
+        .toolbar {
+            if hasSession {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("扫码签到", systemImage: "qrcode.viewfinder") {
+                        pendingScan = nil
+                        showScanner = true
+                    }
+                }
+            }
+        }
+        .task {
+            if !receivedScan {
+                incomingCode = scannedCode
+                receivedScan = true
+            }
+            hasSession = XuexitongCookieBridge.hasSession()
+            guard hasSession else { return }
+            await load()
+        }
         .refreshable { await load() }
-        .sheet(isPresented: $showScanner) {
+        .sheet(isPresented: $showScanner, onDismiss: {
+            if let code = capturedCode {
+                capturedCode = nil
+                if pendingScan != nil {
+                    handleScanned(code)
+                } else if SeatCheckIn.isSeatCode(code) {
+                    incomingCode = code
+                    message = ""
+                    Task { await load() }
+                } else {
+                    incomingCode = nil
+                    failed = true
+                    message = "请扫描图书馆座位码"
+                }
+            }
+        }) {
             ScannerView { code in
+                capturedCode = code
                 showScanner = false
-                handleScanned(code)
             }
         }
         .sheet(item: Binding(
             get: { checkInURL.map { CheckInTarget(url: $0, title: checkInTitle) } },
             set: { if $0 == nil { checkInURL = nil } }
-        )) { target in
+        ), onDismiss: { Task { await load() } }) { target in
             SeatCheckInView(url: target.url, title: target.title)
         }
     }
 
-    /// 按预约时间倒序（最近的在前）；折叠时只给两条
+    /// 可签到、回座的预约始终显示，其余记录默认折叠。
     private var visibleReserves: [Reserve] {
-        SeatReserveOrder.visible(reserves, expanded: showAll, limit: collapsedCount)
+        let active = reserves.filter { $0.scanAction != nil }
+        let history = reserves.filter { $0.scanAction == nil }
+        return active + SeatReserveOrder.visible(history, expanded: showAll, limit: collapsedCount)
     }
 
     /// 折叠时被隐藏的条数
     private var hiddenCount: Int {
-        SeatReserveOrder.hiddenCount(reserves, expanded: showAll, limit: collapsedCount)
+        reserves.count - visibleReserves.count
     }
 
     private func load() async {
@@ -259,7 +313,8 @@ struct MyReservesView: View {
                 reserves = rows.map {
                     Reserve(
                         id: $0.id, seatNum: $0.seatNum, room: $0.room,
-                        roomID: $0.roomID, status: $0.status
+                        roomID: $0.roomID, status: $0.status,
+                        startMs: $0.startMs, endMs: $0.endMs, createMs: $0.createMs
                     )
                 }
                 reserves = SeatReserveOrder.sorted(
@@ -291,6 +346,13 @@ struct MyReservesView: View {
             message = "这不是座位二维码（应包含 \(SeatCheckIn.codePath)）"
             return
         }
+        if let room = URLComponents(string: code)?.queryItems?.first(where: { $0.name == "roomId" })?.value,
+           !room.isEmpty, !reserve.roomID.isEmpty, room != reserve.roomID {
+            failed = true
+            message = "座位码和预约区域不一致，请重新扫码"
+            incomingCode = nil
+            return
+        }
         guard let url = SeatCheckIn.composeURL(
             scanned: code,
             seatNum: reserve.seatNum,
@@ -305,6 +367,7 @@ struct MyReservesView: View {
         failed = false
         message = ""
         checkInTitle = SeatCheckIn.title(for: pendingSignType)
+        incomingCode = nil
         checkInURL = url
     }
 

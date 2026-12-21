@@ -1,15 +1,49 @@
 import SwiftUI
 import VisionKit
 
-/// 扫码：用系统 `DataScannerViewController` 识别二维码 / 条形码。
-///
-/// 用途是座位签到与 U净设备码。模拟器不支持，界面会明确提示，而不是给个黑屏。
+enum CampusScanRoute: Hashable {
+    case washer(String), water(String), seat(String), waybill(String)
+
+    static func detect(_ raw: String) -> Self? {
+        let code = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if SeatCheckIn.isSeatCode(code) { return .seat(code) }
+        if let number = ExpressWaybill.normalized(code),
+           number.range(of: #"^(SF|JD|JDX|JT|YT|ZTO|STO|YTO|EMS)?[0-9]{10,18}$"#,
+                        options: .regularExpression) != nil {
+            return .waybill(number)
+        }
+        guard let url = URLComponents(string: code),
+              url.scheme?.lowercased() == "https", url.host?.lowercased() == "q.ujing.com.cn",
+              url.port == nil || url.port == 443, url.user == nil, url.password == nil,
+              url.fragment == nil, let items = url.queryItems,
+              items.filter({ $0.name == "cd" }).count == 1,
+              let id = items.first(where: { $0.name == "cd" })?.value,
+              !id.isEmpty, !id.allSatisfy({ $0 == "0" }) else { return nil }
+        switch url.path {
+        case "/ucqrc/index.html": return .washer(code)
+        case "/water/index.html": return .water(code)
+        default: return nil
+        }
+    }
+}
+
+private struct ScannedWaybillView: View {
+    let number: String
+    @State private var model = ExpressModel()
+
+    var body: some View {
+        ExpressTrackingView(state: model, initialWaybill: number)
+    }
+}
+
 struct ScannerView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var scanned: String?
     @State private var delivered = false
 
-    /// 扫到内容后的回调（不传时保持原有「复制+提示」行为）
+    @State private var route: CampusScanRoute?
+
+    /// 业务页自行处理扫码结果，首页自动分流。
     var onScanned: ((String) -> Void)?
 
     init(onScanned: ((String) -> Void)? = nil) {
@@ -21,58 +55,77 @@ struct ScannerView: View {
     }
 
     var body: some View {
-        NavigationStack {
-            Group {
-                if isSupported {
-                    DataScannerRepresentable(onScan: handleScan)
-                        .ignoresSafeArea(edges: .bottom)
-                        .overlay(alignment: .bottom) {
-                            Text("把二维码放进取景框")
-                                .font(.footnote)
-                                .padding(.horizontal, 12)
-                                .padding(.vertical, 8)
-                                .background(.thinMaterial, in: Capsule())
-                                .padding(.bottom, 24)
-                        }
-                } else {
-                    ContentUnavailableView(
-                        "当前设备不支持扫码",
-                        systemImage: "camera.viewfinder",
-                        description: Text("模拟器或没有可用相机的设备无法扫码，请在真机上使用。")
-                    )
+        if onScanned != nil {
+            NavigationStack { camera }
+        } else {
+            camera.navigationDestination(item: $route) { target in
+                switch target {
+                case .washer(let code): UJingServiceView(destination: .washer, scannedCode: code)
+                case .water(let code): UJingServiceView(destination: .water, scannedCode: code)
+                case .seat(let code): MyReservesView(scannedCode: code)
+                case .waybill(let number): ScannedWaybillView(number: number)
                 }
-            }
-            .navigationTitle("扫一扫")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("关闭") { dismiss() }
-                }
-            }
-            .alert("扫到内容", isPresented: Binding(
-                get: { scanned != nil },
-                set: { if !$0 { scanned = nil } }
-            )) {
-                Button("复制") {
-                    UIPasteboard.general.string = scanned
-                    scanned = nil
-                }
-                Button("关闭", role: .cancel) { scanned = nil }
-            } message: {
-                Text(scanned ?? "")
             }
         }
     }
 
+    private var camera: some View {
+        Group {
+            if route != nil || scanned != nil {
+                Color.clear
+            } else if isSupported {
+                DataScannerRepresentable(onScan: handleScan)
+                    .ignoresSafeArea(edges: .bottom)
+                    .overlay(alignment: .bottom) {
+                        Text("把二维码放进取景框")
+                            .font(.footnote)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 8)
+                            .background(.thinMaterial, in: Capsule())
+                            .padding(.bottom, 24)
+                    }
+            } else {
+                ContentUnavailableView(
+                    "当前设备不支持扫码",
+                    systemImage: "camera.viewfinder",
+                    description: Text("模拟器或没有可用相机的设备无法扫码，请在真机上使用。")
+                )
+            }
+        }
+        .navigationTitle("扫一扫")
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .cancellationAction) {
+                if onScanned != nil { Button("关闭") { dismiss() } }
+            }
+        }
+        .alert("扫到内容", isPresented: Binding(
+            get: { scanned != nil },
+            set: { if !$0 { scanned = nil } }
+        ), presenting: scanned) { code in
+            if let number = ExpressWaybill.normalized(code) {
+                Button("快递单号") { route = .waybill(number) }
+                if case .success = WaterQRCode.parse(code) {
+                    Button("饮水机") { route = .water(code) }
+                }
+            }
+            Button("复制") { UIPasteboard.general.string = code }
+            Button("关闭", role: .cancel) {}
+        } message: { code in
+            Text(code)
+        }
+    }
+
     private func handleScan(_ code: String) {
-        guard !delivered, scanned == nil else { return }
+        guard !delivered, route == nil, scanned == nil else { return }
         UINotificationFeedbackGenerator().notificationOccurred(.success)
         if let onScanned {
             delivered = true
             onScanned(code)
             dismiss()
         } else {
-            scanned = code
+            if let target = CampusScanRoute.detect(code) { route = target }
+            else { scanned = code }
         }
     }
 }
@@ -96,6 +149,11 @@ private struct DataScannerRepresentable: UIViewControllerRepresentable {
 
     func updateUIViewController(_ controller: DataScannerViewController, context: Context) {
         try? controller.startScanning()
+    }
+
+    static func dismantleUIViewController(_ controller: DataScannerViewController, coordinator: Coordinator) {
+        controller.stopScanning()
+        controller.delegate = nil
     }
 
     func makeCoordinator() -> Coordinator {

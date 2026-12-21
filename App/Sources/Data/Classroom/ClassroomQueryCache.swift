@@ -66,8 +66,10 @@ actor ClassroomQueryCache {
                        gate: ClassroomQueryGate = .shared,
                        loader: @escaping @Sendable () async throws -> FreeClassroom.Page) async throws -> PreparedSnapshot {
         if !force, let hit = cachedPrepared(key: key) { return hit }
-        let snapshot = try await gate.run {
-            try await self.fetch(key: key, force: force, loader: loader)
+        let snapshot = try await ClassroomQueryGate.bounded {
+            try await gate.run {
+                try await self.fetch(key: key, force: force, loader: loader)
+            }
         }
         return prepare(snapshot, digest: key.digest)
     }
@@ -93,6 +95,7 @@ actor ClassroomQueryCache {
             _ = JsonFileStore.write(snapshots, to: file)
         }
         let page = try await loader()
+        try Task.checkCancellation()
         // 没有节次的今天页、失败和登录提示均不作为一小时快照。
         let result = Snapshot(page: page, fetchedAt: now ?? Date())
         if page.querySucceeded && !page.needsLogin && !page.sections.isEmpty {

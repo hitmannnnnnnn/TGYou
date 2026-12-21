@@ -7,6 +7,8 @@ import VisionKit
 /// 下单后直接取支付宝支付参数，用 alipays:// 唤起收银台，
 /// 再用 lastPayStatus 轮询确认结果。
 struct WasherOrderView: View {
+    var scannedCode: String? = nil
+    @State private var consumedScan = false
     @Environment(\.campusTheme) private var theme
     @Environment(AppModel.self) private var model
     @State private var cancellingID = ""
@@ -185,6 +187,15 @@ struct WasherOrderView: View {
         .task {
             if !state.busy { state.bind() }
             await state.refreshCurrentOrder()
+            if let scannedCode, !consumedScan, !Task.isCancelled {
+                consumedScan = true
+                if state.orderID.isEmpty && !state.busy {
+                    state.qrText = scannedCode
+                    await state.scan()
+                } else {
+                    state.message = "请先处理当前洗衣订单"
+                }
+            }
         }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) { _ in
             if scenePhase == .active && !state.orderID.isEmpty {

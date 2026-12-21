@@ -272,11 +272,11 @@ struct FreeClassroomView: View {
             Section {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text(slow ? "正在重新查询…" : "正在查询…")
+                    Text(slow ? "教务系统响应缓慢 请稍等" : "正在查询…")
                         .foregroundStyle(.secondary)
                 }
                 .task(id: requestID) {
-                    try? await Task.sleep(for: .seconds(4))
+                    try? await Task.sleep(for: .seconds(3))
                     if !Task.isCancelled { slow = true }
                 }
             }

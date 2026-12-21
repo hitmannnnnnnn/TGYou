@@ -4,7 +4,7 @@ import SwiftUI
 ///
 /// 主页只留账号和分类入口，各业务的具体内容都在自己的页面里：
 /// 洗澡 → `ShowerView`，洗衣服 → `WasherOrderView`，
-/// 喝水 → `WaterTakeView`，吹头发 → `DryerOrderView`。
+/// 喝水 → `WaterTakeView`。
 enum UJingDestination: Hashable {
     case water, shower, washer, dryer
 }
@@ -12,16 +12,17 @@ enum UJingDestination: Hashable {
 /// 首页业务入口直接显示目标页；未登录时只显示登录表单。
 struct UJingServiceView: View {
     let destination: UJingDestination
+    var scannedCode: String? = nil
     @State private var loggedIn = UJingStore().account().loggedIn
 
     var body: some View {
         Group {
             if loggedIn {
                 switch destination {
-                case .water: WaterTakeView()
+                case .water: WaterTakeView(scannedCode: scannedCode)
                 case .shower: ShowerView()
-                case .washer: WasherOrderView()
-                case .dryer: DryerOrderView()
+                case .washer: WasherOrderView(scannedCode: scannedCode)
+                case .dryer: Text("功能正在完善中...")
                 }
             } else {
                 UJingView(loginOnly: true, onAuthenticated: { loggedIn = true })
@@ -34,6 +35,8 @@ struct UJingServiceView: View {
 struct UJingView: View {
     var loginOnly = false
     var onAuthenticated: (() -> Void)? = nil
+    @State private var showDryerNotice = false
+    @State private var showRecharge = false
     @State private var destination: UJingDestination? = nil
     @State private var store = UJingStore()
     @State private var account = UJingAccount()
@@ -93,12 +96,16 @@ struct UJingView: View {
         .campusPage()
         .navigationTitle("U净")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("功能正在完善中...", isPresented: $showDryerNotice) {
+            Button("知道了", role: .cancel) {}
+        }
+        .navigationDestination(isPresented: $showRecharge) { RechargeView() }
         .navigationDestination(item: $destination) { target in
             switch target {
             case .water: WaterTakeView()
             case .shower: ShowerView()
             case .washer: WasherOrderView()
-                case .dryer: DryerOrderView()
+            case .dryer: Text("功能正在完善中...")
             }
         }
         .refreshable { reloadBalance() }
@@ -132,8 +139,6 @@ struct UJingView: View {
             }
         } header: {
             Text("登录")
-        } footer: {
-            Text("验证码发到上面填的手机号。发送与登录接口已用真实账号验证通过。")
         }
         .listRowBackground(CampusRowBackground())
 
@@ -245,7 +250,13 @@ struct UJingView: View {
     private var accountSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 12) {
-                Text("余额").font(.headline).foregroundStyle(.secondary)
+                HStack {
+                    Text("余额").font(.headline).foregroundStyle(.secondary)
+                    Spacer()
+                    Button("充值") { showRecharge = true }
+                        .buttonStyle(.bordered)
+                        .buttonBorderShape(.capsule)
+                }
                 Text(balance?.totalText ?? "—")
                     .font(.system(size: 34, weight: .semibold, design: .rounded))
                     .monospacedDigit()
@@ -274,7 +285,8 @@ struct UJingView: View {
 
     private func categoryButton(_ title: String, icon: String, target: UJingDestination) -> some View {
         Button {
-            destination = target
+            if target == .dryer { showDryerNotice = true }
+            else { destination = target }
         } label: {
             Color.clear
                 .frame(height: 112)

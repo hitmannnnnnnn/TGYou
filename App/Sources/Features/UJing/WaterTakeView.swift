@@ -1,6 +1,8 @@
 import SwiftUI
 
 struct WaterTakeView: View {
+    var scannedCode: String? = nil
+    @State private var consumedScan = false
     @Environment(AppModel.self) private var model
 
     @StateObject private var state = WaterTakeState()
@@ -75,7 +77,14 @@ struct WaterTakeView: View {
                 Task { await state.handleScan(code) }
             }
         }
-        .task { state.bind(model: model); await state.reload() }
+        .task {
+            state.bind(model: model)
+            if let scannedCode, !consumedScan {
+                consumedScan = true
+                await state.handleScan(scannedCode)
+            }
+            await state.reload()
+        }
 
     }
 }

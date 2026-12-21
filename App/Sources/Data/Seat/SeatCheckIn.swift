@@ -15,7 +15,12 @@ enum SeatCheckIn {
     static let codePath = "front/apps/seatengine/code"
 
     static func isSeatCode(_ raw: String) -> Bool {
-        raw.contains(codePath)
+        guard let parts = URLComponents(string: raw.trimmingCharacters(in: .whitespacesAndNewlines)),
+              parts.scheme?.lowercased() == "https", parts.host?.lowercased() == "reserve.chaoxing.com",
+              parts.user == nil, parts.password == nil, parts.port == nil || parts.port == 443,
+              parts.fragment == nil, parts.path == "/" + codePath else { return false }
+        let reserved = ["num", "reserveid", "room", "signtype"]
+        return !(parts.queryItems ?? []).contains { reserved.contains($0.name.lowercased()) }
     }
 
     /// 把预约信息拼到扫到的 URL 上。

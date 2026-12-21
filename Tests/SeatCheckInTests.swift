@@ -11,6 +11,22 @@ final class SeatCheckInTests: XCTestCase {
     private let seatCode =
         "https://reserve.chaoxing.com/front/apps/seatengine/code?code=ABC123&roomId=4276"
 
+    // 合成设备码，不使用真实设备编号。
+    func testScanRoutes() {
+        let host = "https://q.ujing.com.cn"
+        let washer = host + "/ucqrc/index.html?cd=TEST12345678901234"
+        let water = host + "/water/index.html?cd=DEMO1234&moduleId=7"
+        XCTAssertEqual(CampusScanRoute.detect(washer), .washer(washer))
+        XCTAssertEqual(CampusScanRoute.detect(water), .water(water))
+        XCTAssertEqual(CampusScanRoute.detect(seatCode), .seat(seatCode))
+        XCTAssertEqual(CampusScanRoute.detect("sf123456789012"), .waybill("SF123456789012"))
+        XCTAssertNil(CampusScanRoute.detect(washer + "&cd=OTHER"))
+        XCTAssertNil(CampusScanRoute.detect(host + "/ucqrc/index.html"))
+        XCTAssertNil(CampusScanRoute.detect(washer.replacingOccurrences(of: ".cn/", with: ".cn.example.org/")))
+        XCTAssertNil(CampusScanRoute.detect(seatCode + "&reserveId=1"))
+        XCTAssertNil(CampusScanRoute.detect(seatCode.replacingOccurrences(of: "reserve.chaoxing.com", with: "example.org")))
+    }
+
     func testRecognisesSeatCode() {
         XCTAssertTrue(SeatCheckIn.isSeatCode(seatCode))
         XCTAssertFalse(SeatCheckIn.isSeatCode("https://example.com/other"))

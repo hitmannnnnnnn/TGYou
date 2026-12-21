@@ -2,6 +2,19 @@ import XCTest
 @testable import TGYou
 
 final class ClassroomQueryGateTests: XCTestCase {
+    func testBoundedWait() async throws {
+        // 合成慢查询覆盖排队超时和正常返回。
+        do {
+            _ = try await ClassroomQueryGate.bounded(limit: .milliseconds(40)) {
+                try await Task.sleep(for: .seconds(5))
+                return 1
+            }
+            XCTFail("超时仍返回结果")
+        } catch is ClassroomQueryGate.Timeout {}
+        let next = try await ClassroomQueryGate.bounded { 2 }
+        XCTAssertEqual(next, 2)
+    }
+
     actor Probe {
         var started = false
         var released = false

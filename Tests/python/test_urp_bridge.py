@@ -1035,8 +1035,8 @@ for retry_ok in (True, False):
     with patch.object(urp_bridge, "_classroom_once", side_effect=simulated_query):
         refreshed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu"))
     assert refreshed["ok"] == retry_ok and slow.get.call_count == 2
-    assert 0 < slow.get.call_args_list[0].kwargs["timeout"] <= 4
-    assert 0 < slow.get.call_args_list[1].kwargs["timeout"] <= 12
+    assert 0 < slow.get.call_args_list[0].kwargs["timeout"] <= 3
+    assert 0 < slow.get.call_args_list[1].kwargs["timeout"] <= 7
 slow.get.reset_mock()
 slow.get.side_effect = TimeoutError("synthetic timeout")
 timing = {}

@@ -3554,7 +3554,7 @@ def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str 
     args = (base_url, building, date, period, week, page, local_filter, periods, term, full_day)
     # 仅对只读查询重试一次。首轮超时时放弃部分结果，重新核验校区。
     for attempt in range(2):
-        budget = {"end": time.monotonic() + (4 if attempt == 0 or full_day else 12), "expired": False}
+        budget = {"end": time.monotonic() + (3 if attempt == 0 else 7), "expired": False}
         _classroom_clock.budget = budget
         try:
             result = _classroom_once(*args)
