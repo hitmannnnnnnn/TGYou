@@ -14,7 +14,7 @@ struct ExamView: View {
 
     var body: some View {
         List {
-            if loading && page == nil {
+            if loading {
                 Section {
                     HStack {
                         Spacer()
@@ -25,6 +25,16 @@ struct ExamView: View {
                 .listRowBackground(CampusRowBackground())
             }
 
+            if let errorMessage {
+                Section {
+                    Label(errorMessage, systemImage: "exclamationmark.triangle")
+                        .font(.footnote)
+                        .foregroundStyle(.red)
+                    Button("重新查询") { load() }
+                        .disabled(loading)
+                }
+                .listRowBackground(CampusRowBackground())
+            }
             if let page, !page.items.isEmpty {
                 Section("考试安排（\(page.items.count)）") {
                     ForEach(page.items) { item in
@@ -40,13 +50,6 @@ struct ExamView: View {
                     }
                     .listRowBackground(CampusRowBackground())
                 }
-            } else if let errorMessage {
-                Section {
-                    Label(errorMessage, systemImage: "exclamationmark.triangle")
-                        .font(.footnote)
-                        .foregroundStyle(.red)
-                }
-                .listRowBackground(CampusRowBackground())
             } else if let page, page.needsLogin {
                 Section {
                     Button {
@@ -68,12 +71,12 @@ struct ExamView: View {
                     Text("点一下会重新登录教务系统；如果需要图形验证码，会弹出验证码框。登录成功后这里会自动刷新。")
                 }
                 .listRowBackground(CampusRowBackground())
-            } else if page != nil && !loading {
+            } else if page != nil && !loading && errorMessage == nil {
                 Section {
                     ContentUnavailableView(
                         "暂无考试安排",
                         systemImage: "calendar.badge.clock",
-                        description: Text("教务系统还没有发布考试安排")
+                        description: Text("本次查询返回 0 条记录，可在教务网页核对")
                     )
                 }
                 .listRowBackground(CampusRowBackground())
@@ -82,6 +85,11 @@ struct ExamView: View {
         .campusPage()
         .navigationTitle("考试安排")
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Link("教务网页", destination: URL(string: "https://jwxs.tiangong.edu.cn/student/examinationManagement/examPlan/index")!)
+            }
+        }
         .task { load() }
         .onChange(of: model.sessionRevision) { _, _ in load() }
         .refreshable { load() }
@@ -115,6 +123,7 @@ struct ExamView: View {
                 case .success(let value):
                     page = value
                 case .failure(let error):
+                    if page?.items.isEmpty == true { page = nil }
                     errorMessage = error.errorDescription ?? "查询失败"
                 }
             }

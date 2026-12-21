@@ -148,6 +148,13 @@ final class ScoreStatsTests: XCTestCase {
         XCTAssertEqual(page.note, "共 1 场")
     }
 
+    func testExamEmptyAndMalformedResponses() {
+        XCTAssertTrue(ScoreRepository.parseExams(#"{"items":[]}"#).note.isEmpty)
+        for raw in ["{}", "invalid", #"{"items":[{"course":""}]}"#] {
+            XCTAssertFalse(ScoreRepository.parseExams(raw).note.isEmpty)
+        }
+    }
+
     func testParseExamsMissingStartTime() {
         let page = ScoreRepository.parseExams("""
         {"items":[{"course":"大学英语","time_text":"待定"}]}

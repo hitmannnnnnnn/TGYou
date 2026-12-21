@@ -1053,4 +1053,62 @@ verified = requests._tls_context(False)
 unverified = requests._tls_context(True)
 assert requests._tls_context(False) is verified
 assert verified is not unverified and verified.check_hostname is True and unverified.check_hostname is False
+# 合成考试页及请求回放，只验证分支行为，不代表学校当前的线上数据。
+def exam_replay(responses):
+    session = Mock()
+    def get(url, **kwargs):
+        path = url.removeprefix("https://example.edu")
+        if path in urp_bridge.EXAM_CALLBACKS:
+            assert kwargs["headers"]["X-Requested-With"] == "XMLHttpRequest"
+            assert kwargs["headers"]["Referer"].endswith(urp_bridge.EXAM_PATHS[0])
+        body = responses.get(path)
+        return Mock(text=body or "", url=url, status_code=200 if body else 404)
+    session.get.side_effect = get
+    with patch.object(urp_bridge, "_page_session", return_value=session), patch.object(urp_bridge, "_save_cookies"):
+        return json.loads(urp_bridge.fetch_exams("https://example.edu"))
+
+
+exam_index = urp_bridge.EXAM_PATHS[0]
+first_cb, second_cb = urp_bridge.EXAM_CALLBACKS
+# 依据时间轴可见布局手写的合成样例，不含真实课程、教室或个人信息。
+timeline = """
+<script>var demo = "(TEST-01)演示 考试时间: 00:00 地点: 示例";</script>
+<div>20310102</div><h4>（TEST01-01） 合成课程（甲）</h4>
+<div>考试名称: 合成期末考试<br>考试时间: 20周&nbsp;2031-01-02 星期四 10:30-12:10<br>
+地点: 示例楼 甲室<br>座位号: <br>准考证号: 忽略该字段<br>考试提示信息：无</div>
+<div>20310103</div><div><span>(TEST02-03)</span> 合成课程（乙）</div>
+<p>考试名称：合成期末考试</p><p>考试时间：20周 2031-01-03 星期五 08:20-10:00</p>
+<p>地点：示例楼 乙室</p><p>座位号：12</p><p>准考证号：</p><p>考试提示信息：无</p>
+"""
+exams = exam_replay({exam_index: timeline})
+assert exams["paths"] == [exam_index] and "忽略该字段" not in str(exams)
+one, two = exams["items"]
+assert one["course"] == "合成课程（甲）" and one["seat"] == "" and one["place"] == "示例楼 甲室"
+assert one["name"] == "合成期末考试" and two["seat"] == "12" and two["course"] == "合成课程（乙）"
+assert urp_bridge.time.localtime(one["start_at"] / 1000)[:5] == (2031, 1, 2, 10, 30)
+assert urp_bridge.time.localtime(two["start_at"] / 1000)[:5] == (2031, 1, 3, 8, 20)
+table = """<table><tr><th>课程号</th><th>课程名称</th><th>考试日期</th><th>考试时间</th><th>考场</th></tr>
+<tr><td>01</td><td>合成课程</td><td>2026-12-22</td><td>08:00-10:00</td><td>示例考场</td></tr></table>"""
+rows = exam_replay({exam_index: table + table.replace("合成课程", "第二门")})["items"]
+assert len(rows) == 2 and rows[0]["course"] == "合成课程"
+assert rows[0]["time_text"] == "2026-12-22 08:00-10:00" and rows[0]["start_at"] > 0
+shell = "<html><table></table></html>"
+rows = exam_replay({exam_index: shell, first_cb: '{"rows":[]}',
+                    second_cb: '{"data":{"rows":[{"kcmc":"合成课程","ksrq":"2026-12-22","kssj":"09:00","zwh":3}]}}'})["items"]
+assert rows[0]["seat"] == "3" and rows[0]["time_text"].endswith("09:00")
+assert exam_replay({exam_index: shell, first_cb: '{"rows":[]}'})["items"] == []
+assert exam_replay({exam_index: shell, "/index": '<a href="/student/examPlan/other">考试安排</a>',
+                    "/student/examPlan/other": table})["items"]
+for responses, message in [
+    ({}, "请求失败"),
+    ({exam_index: shell, first_cb: '{"success":false,"rows":[]}'}, "未识别"),
+    ({exam_index: shell, first_cb: '{"rows":[{"unknown":"x"}]}'}, "未识别"),
+    ({exam_index: shell, first_cb: '<form id="j_captcha"></form>'}, "NEED_CAPTCHA"),
+]:
+    try:
+        exam_replay(responses)
+    except RuntimeError as exc:
+        assert message in str(exc)
+    else:
+        raise AssertionError("考试获取失败不能显示为暂无考试")
 print("ALL PYTHON CHECKS PASSED")

@@ -52,7 +52,11 @@ final class ScoreRepository {
         do {
             try bridge.start()
             let raw = try bridge.call("urp_bridge", "fetch_exams", [.string("")])
-            return .success(Self.parseExams(raw))
+            let page = Self.parseExams(raw)
+            if page.items.isEmpty && !page.note.isEmpty {
+                return .failure(.failed(page.note))
+            }
+            return .success(page)
         } catch {
             return Self.mapError(error) { ExamsPage(items: [], note: $0, needsLogin: true) }
         }
@@ -93,10 +97,9 @@ final class ScoreRepository {
     }
 
     static func parseExams(_ raw: String) -> ExamsPage {
-        guard let root = jsonObject(raw) else {
+        guard let root = jsonObject(raw), let items = root["items"] as? [Any] else {
             return ExamsPage(note: "考试数据解析失败")
         }
-        let items = (root["items"] as? [Any]) ?? []
         var parsed: [ExamItem] = []
         parsed.reserveCapacity(items.count)
 
@@ -116,6 +119,9 @@ final class ScoreRepository {
             )
         }
 
+        if !items.isEmpty && parsed.isEmpty {
+            return ExamsPage(note: "未识别到考试记录，请在教务网页核对")
+        }
         return ExamsPage(
             items: parsed,
             note: string(root["note"]),

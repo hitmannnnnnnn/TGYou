@@ -1210,7 +1210,7 @@ def _grid(rows):
 
 _EXAM_ALIASES = {
     "course": ("课程", "考试科目", "科目", "课程名称"),
-    "time": ("考试时间", "时间", "考试日期", "日期"),
+    "time": ("考试时间", "时间", "考试日期", "日期", "考试时段", "时段"),
     "place": ("考场", "考试地点", "地点", "教室"),
     "seat": ("座位", "座位号", "座号"),
     "name": ("考试名称", "场次", "批次", "考试批次", "类型"),
@@ -1305,40 +1305,123 @@ def _looks_like_data_row(row):
     return True
 
 
+def _exam_time(day, clock):
+    if not day or day in clock or re.search(r"\d{4}[-/.年]", clock):
+        return clock or day
+    return (day + " " + clock).strip()
+
+
+class _ExamTimelineText(HTMLParser):
+    """提取时间轴可见文字，跳过脚本、样式和未渲染模板。"""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.parts = []
+        self.skip = 0
+
+    def handle_starttag(self, tag, attrs):
+        if tag in ("script", "style", "template"):
+            self.skip += 1
+        elif tag in ("br", "div", "p", "li", "h3", "h4", "h5", "tr"):
+            self.parts.append(" ")
+
+    def handle_endtag(self, tag):
+        if tag in ("script", "style", "template"):
+            self.skip = max(0, self.skip - 1)
+        elif tag in ("div", "p", "li", "h3", "h4", "h5", "tr"):
+            self.parts.append(" ")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.parts.append(data)
+
+
+def _exam_timeline(html):
+    if "考试" not in html:
+        return []
+    parser = _ExamTimelineText()
+    parser.feed(html)
+    parser.close()
+    text = " ".join("".join(parser.parts).split())
+    # 仅以带课序号的标题分卡，保留课程名内的括号，如「程序设计（C）」。
+    cards = re.split(r"[（(]\s*[A-Za-z0-9_.]+(?:\s*[-－]\s*[A-Za-z0-9_.]+)+\s*[）)]", text)
+    labels = re.compile(r"(考试名称|考试时间|考试地点|地点|座位号|座号|准考证号|考试提示信息|备注)\s*[:：]")
+    items = []
+    for card in cards[1:]:
+        parts = labels.split(card)
+        course = parts[0].strip()
+        if not course or len(course) > 150 or "{{" in course:
+            continue
+        fields = {key: value.strip() for key, value in zip(parts[1::2], parts[2::2])}
+        clock = fields.get("考试时间", "")
+        if not clock or not ("考试名称" in fields or "地点" in fields or "考试地点" in fields):
+            continue
+        seat = fields.get("座位号", fields.get("座号", ""))
+        # 下一张卡片的日期标记不属于上一场座位。
+        seat = re.sub(r"(?:^|\s)\d{8}$", "", seat).strip()
+        item = dict(course=course, time_text=clock, start_at=_parse_dt(clock),
+                    place=fields.get("考试地点", fields.get("地点", "")),
+                    seat=seat, name=fields.get("考试名称", ""), credit="", teacher="")
+        if item not in items:
+            items.append(item)
+    return items
+
+
 def parse_exam_html(html: str):
-    """解析考试安排页，返回 exam 列表。"""
-    best = []
+    """先按教务时间轴解析，兼容旧版表格。"""
+    items = _exam_timeline(html or "")
+    if items:
+        return items
     for rows in _html_tables(html or ""):
         grid = _grid(rows)
-        if len(grid) < 2:
-            continue
         hdr, mapping = _header_map(grid, _EXAM_ALIASES)
-        if hdr < 0:
+        if hdr < 0 or "course" not in mapping or not {"time", "place", "seat"} & mapping.keys():
             continue
-        body = grid[hdr + 1:]
-        items = []
-        for row in body:
-            if not _looks_like_data_row(row):
+        columns = grid[hdr]
+        date_col = next((i for i, v in enumerate(columns) if "日期" in v), None)
+        time_col = next((i for i, v in enumerate(columns) if v in ("考试时间", "时间", "考试时段", "时段")), mapping.get("time"))
+        for row in grid[hdr + 1:]:
+            course = _cell(row, mapping["course"])
+            if not course or course in _EXAM_ALIASES["course"] or not _looks_like_data_row(row):
                 continue
-            course = _cell(row, mapping.get("course"))
-            time_text = _cell(row, mapping.get("time"))
-            place = _cell(row, mapping.get("place"))
-            # 课程与时间都空的行一律丢（多数是「暂无数据」占位或合计行）
-            if not course and not time_text:
+            if len(set(v for v in row if v)) == 1 or "暂无" in course:
                 continue
-            items.append({
-                "course": course,
-                "time_text": time_text,
-                "place": place,
-                "seat": _cell(row, mapping.get("seat")),
-                "name": _cell(row, mapping.get("name")),
-                "credit": _cell(row, mapping.get("credit")),
-                "teacher": _cell(row, mapping.get("teacher")),
-                "start_at": _parse_dt(time_text),
-            })
-        if len(items) > len(best):
-            best = items
-    return best
+            clock = _exam_time(_cell(row, date_col), _cell(row, time_col))
+            item = {key: _cell(row, mapping.get(key)) for key in ("place", "seat", "name", "credit", "teacher")}
+            item.update(course=course, time_text=clock, start_at=_parse_dt(clock))
+            if item not in items:
+                items.append(item)
+    return items
+
+
+def _exam_json(data):
+    """返回记录列表。只有明确的空数组返回 []，结构不明或错误响应返回 None。"""
+    for _ in range(3):
+        if not isinstance(data, dict):
+            break
+        if data.get("success") is False or data.get("error") or str(data.get("code", 0)) not in ("0", "200"):
+            return None
+        data = next((data[k] for k in ("rows", "examPlanList", "list", "items", "data", "result")
+                     if isinstance(data.get(k), (dict, list))), None)
+    if not isinstance(data, list):
+        return None
+    items = []
+    for row in data:
+        if not isinstance(row, dict):
+            return None
+        def field(*keys):
+            return _pick_json(row, keys)
+        course = field("courseName", "kcmc", "course", "课程名称")
+        clock = _exam_time(field("examDate", "ksrq", "考试日期"),
+                           field("examTime", "kssj", "time", "考试时间"))
+        place = field("examPlace", "examRoomName", "examRoom", "ksdd", "jsmc", "考试地点")
+        seat = field("seatNumber", "seatNo", "seat", "zwh", "座位号")
+        if not course or not (clock or place or seat):
+            return None
+        items.append(dict(course=course, time_text=clock, start_at=_parse_dt(clock),
+                          place=place, seat=seat, name=field("examName", "ksmc"),
+                          credit=field("credit", "xf"), teacher=field("teacherName", "teacher")))
+    return items
 
 
 def parse_score_html(html: str):
@@ -1556,65 +1639,86 @@ def _looks_like_login(html: str) -> bool:
 
 
 def fetch_exams(base_url: str = ""):
-    """抓考试安排。返回 {"items": [...], "paths": [...], "note": "..."}，JSON 字符串。
-
-    先用固定的 EXAM_PATHS（主人指定的链接），解析不到再回落到登录后的菜单发现。
-    """
+    """优先读取考试页，再读取异步数据和教务菜单中的考试安排入口。"""
     base = _norm_base(base_url)
-    sess = ensure_session(base)
-    found = None
+    sess = _page_session(base)
     tried = []
-    items = []
-    session_dead = False
+    visited = set()
+    deadline = time.monotonic() + 15
+    empty = False
+    received = False
 
-    for path in EXAM_PATHS:
-        tried.append(path)
+    def read(path, ajax=False):
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return ""
+        visited.add(path)
+        tried.append(path.split("?")[0])
+        headers = {"Referer": base + (EXAM_PATHS[0] if ajax else "/index")}
+        if ajax:
+            headers.update({"X-Requested-With": "XMLHttpRequest", "Accept": "application/json, */*"})
         try:
-            html = _fetch_page(base, sess, path)
-        except RuntimeError as exc:
-            if "NEED_CAPTCHA" in str(exc):
-                session_dead = True
-                break
-            tried[-1] = "%s (%s)" % (path, exc)
-            continue
-        items = parse_exam_html(html)
-        if items:
-            break
+            resp = sess.get(base + path, headers=headers, timeout=min(5, remaining), allow_redirects=True)
+        except Exception:
+            return ""
+        text = (resp.text or "").strip()
+        final = (getattr(resp, "url", "") or "").lower()
+        if resp.status_code == 401 or "/login" in final or "gotologin" in final or (text and _looks_like_login(text)):
+            raise RuntimeError("NEED_CAPTCHA")
+        if resp.status_code != 200 or not text:
+            return ""
+        return text
 
-    if not items and not session_dead:
-        found = _discover_paths(base, sess)
-        for path in (found.get("exam") or []):
-            if path in EXAM_PATHS:
-                continue
-            tried.append(path)
+    def parse(text):
+        nonlocal empty, received
+        if not text:
+            return []
+        received = True
+        if text.startswith(("{", "[")):
             try:
-                html = _fetch_page(base, sess, path)
-            except RuntimeError as exc:
-                if "NEED_CAPTCHA" in str(exc):
-                    session_dead = True
-                    break
-                continue
-            items = parse_exam_html(html)
+                data = json.loads(text)
+            except ValueError:
+                return []
+            if isinstance(data, dict) and str(data.get("code")) == "401":
+                raise RuntimeError("NEED_CAPTCHA")
+            rows = _exam_json(data)
+            if rows == []:
+                empty = True
+            return rows or []
+        rows = parse_exam_html(text)
+        if not rows and re.search(r">\s*(?:暂无考试(?:安排)?|没有考试安排)\s*<", text):
+            empty = True
+        return rows
+
+    items = parse(read(EXAM_PATHS[0]))
+    if not items:
+        for path in EXAM_CALLBACKS:
+            items = parse(read(path, ajax=True))
             if items:
                 break
-
-    if session_dead and not items:
-        discard_cookies(base)
-        _SESSIONS.pop(base, None)
-        raise RuntimeError("NEED_CAPTCHA")
-
-    note = ""
     if not items:
-        note = "已打开考试页，但未解析到考试记录（可能本学期未发布）"
+        for menu in ("/index", "/student/index", "/student/courseSelect/thisSemesterCurriculum/index"):
+            for title, url in _menu_links(read(menu)):
+                if not re.search(r"考试安排|考试信息查询|考场查询|examPlan|examSchedule|examinationArrangement",
+                                 title + " " + url, re.I):
+                    continue
+                path = _strip_hash(url).removeprefix(base).replace("&amp;", "&")
+                if not path.startswith("/student/") or path in visited:
+                    continue
+                items = parse(read(path))
+                if items:
+                    break
+            if items:
+                break
+    if not items and not empty:
+        if time.monotonic() >= deadline:
+            raise RuntimeError("考试查询超时，请稍后重试")
+        if received:
+            raise RuntimeError("未识别到考试安排，请在教务网页核对")
+        raise RuntimeError("考试页面请求失败，请稍后重试")
     _save_cookies(sess, base)
-    return json.dumps({
-        "base": base,
-        "paths": tried,
-        "menu_total": (found or {}).get("link_count", 0),
-        "items": items,
-        "note": note,
-        "fetched_at": int(time.time() * 1000),
-    }, ensure_ascii=False)
+    return json.dumps({"base": base, "paths": tried, "items": items, "note": "",
+                       "fetched_at": int(time.time() * 1000)}, ensure_ascii=False)
 
 
 def fetch_scores(base_url: str = ""):
@@ -2832,7 +2936,11 @@ def _classroom_json_get(base: str, sess, name: str, params: dict):
 
 
 def _classroom_session(base):
-    """不额外请求课表探活；会话有效性由实际教室响应的登录页校验决定。"""
+    return _page_session(base)
+
+
+def _page_session(base):
+    """直接用目标页面判断登录状态，避免课表接口故障影响独立查询。"""
     entry = _SESSIONS.get(base)
     if entry and entry.get("session") is not None:
         return entry["session"]
