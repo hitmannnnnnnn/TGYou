@@ -14,7 +14,17 @@ struct TGYouApp: App {
 
     var body: some Scene {
         WindowGroup {
-            RootView()
+            Group {
+                #if DEBUG && targetEnvironment(simulator)
+                if ProcessInfo.processInfo.arguments.contains("-testCampusGrid") {
+                    HomeView().environment(AppModel())
+                } else {
+                    RootView()
+                }
+                #else
+                RootView()
+                #endif
+            }
                 .onOpenURL { url in
                     if url.scheme == "tgyoualipay", url.host == "safepay" {
                         TGRechargeReturn(url)

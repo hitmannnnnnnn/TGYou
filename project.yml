@@ -73,6 +73,7 @@ targets:
     scheme:
       testTargets:
         - TGYouTests
+        - CampusGridUITests
       gatherCoverageData: false
 
   TGYouWidget:
@@ -108,5 +109,18 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.hitman.tgyou.tests
         GENERATE_INFOPLIST_FILE: YES
+    dependencies:
+      - target: TGYou
+
+  CampusGridUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: UITests
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.hitman.tgyou.griduitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: TGYou
     dependencies:
       - target: TGYou

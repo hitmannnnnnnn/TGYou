@@ -198,8 +198,9 @@ struct HomeView: View {
             let step = (proxy.size.width + 10) / 3
             let order = CampusGrid.order(savedOrder)
             let preview = drag.map { CampusGrid.move(order, $0.id, to: $0.target) } ?? order
-            ZStack(alignment: .topLeading) {
-                ForEach(0..<9, id: \.self) { id in
+            // 每个入口占用实际格位，只有拖动中的让位预览使用偏移。
+            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 10) {
+                ForEach(order, id: \.self) { id in
                     let origin = order.firstIndex(of: id) ?? id
                     let lifted = drag?.id == id
                     let index = lifted ? origin : (preview.firstIndex(of: id) ?? origin)
@@ -217,16 +218,18 @@ struct HomeView: View {
                     .frame(width: step - 10, height: step - 10)
                     .campusCard(radius: 18)
                     .contentShape(Rectangle())
+                    .onTapGesture { selected = id }
+                    .simultaneousGesture(reorder(id, origin, step, order))
                     .scaleEffect(lifted ? 0.95 : 1)
                     .shadow(color: .black.opacity(lifted ? 0.24 : 0), radius: 8)
-                    .offset(x: CGFloat(index % 3) * step, y: CGFloat(index / 3) * step)
-                    .animation(.snappy(duration: 0.2), value: index)
+                    .offset(x: CGFloat(index % 3 - origin % 3) * step,
+                            y: CGFloat(index / 3 - origin / 3) * step)
+                    .animation(drag == nil ? nil : .snappy(duration: 0.2), value: index)
                     .offset(lifted ? (drag?.offset ?? .zero) : .zero)
                     .zIndex(lifted ? 1 : 0)
-                    .gesture(reorder(id, origin, step, order).exclusively(before: TapGesture()
-                        .onEnded { selected = id }))
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel(item.title)
+                    .accessibilityIdentifier("campus.shortcut.\(id)")
                     .accessibilityAddTraits(.isButton)
                     .accessibilityAction { selected = id }
                     .accessibilitySortPriority(Double(9 - index))
