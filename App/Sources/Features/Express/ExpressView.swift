@@ -98,7 +98,7 @@ final class ExpressModel {
             nextIdentityRefresh = identityAt?.addingTimeInterval(ExpressRefreshPolicy.interval)
             showLogin = false
             self.webView = nil
-            if platform != .jd { await refresh(parcelsOnly: true) }
+            await refresh(parcelsOnly: true)
         } catch { loginError = error.localizedDescription }
     }
     func refresh(identityOnly: Bool = false, parcelsOnly: Bool = false) async {
@@ -109,7 +109,7 @@ final class ExpressModel {
         defer { busy = false }
         let requestRevision = revision
         let requestIdentityRevision = identityRevision
-        let fetchParcels = !identityOnly && platform != .jd
+        let fetchParcels = !identityOnly
         if fetchParcels {
             parcelError = ""
             parcels = nil
@@ -181,14 +181,6 @@ struct ExpressView: View {
                 .disabled(state.busy)
             }
             .listRowBackground(CampusRowBackground())
-            if state.platform == .jd {
-                Section {
-                    Link(destination: URL(string: "https://order.m.jd.com/center/list.action")!) {
-                        Label("京东我的订单", systemImage: "arrow.up.right.square")
-                    }
-                }
-                .listRowBackground(CampusRowBackground())
-            }
             if !state.connected {
                 Section { Button(state.platform == .pdd ? "拼多多扫码授权" : "登录\(state.platform.title)") { state.prepareLogin() } }
             } else {
@@ -208,35 +200,33 @@ struct ExpressView: View {
                         else { Text("请刷新身份码") }
                     }
                     .listRowBackground(CampusRowBackground())
-                    if state.platform != .jd {
-                        Section("包裹") {
-                            if !state.parcelError.isEmpty {
-                                Text(state.parcelError).foregroundStyle(.red)
-                                Button("重试查询") { Task { await state.refresh() } }.disabled(state.busy)
-                                if state.platform == .taobao {
-                                    Link("打开菜鸟校园查件", destination: URL(string: "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/school")!)
-                                }
-                            } else if let parcels = state.parcels {
-                                if parcels.isEmpty { Text("平台返回暂无包裹") }
-                                ForEach(parcels) { item in
-                                    if ExpressWaybill.normalized(item.number) != nil {
-                                        NavigationLink {
-                                            ExpressTrackingView(state: state, initialWaybill: item.number)
-                                        } label: {
-                                            ExpressParcelRow(item: item)
-                                        }
-                                    } else {
+                    Section("包裹") {
+                        if !state.parcelError.isEmpty {
+                            Text(state.parcelError).foregroundStyle(.red)
+                            Button("重试查询") { Task { await state.refresh() } }.disabled(state.busy)
+                            if state.platform == .taobao {
+                                Link("打开菜鸟校园查件", destination: URL(string: "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/school")!)
+                            }
+                        } else if let parcels = state.parcels {
+                            if parcels.isEmpty { Text("平台返回暂无包裹") }
+                            ForEach(parcels) { item in
+                                if ExpressWaybill.normalized(item.number) != nil {
+                                    NavigationLink {
+                                        ExpressTrackingView(state: state, initialWaybill: item.number)
+                                    } label: {
                                         ExpressParcelRow(item: item)
                                     }
+                                } else {
+                                    ExpressParcelRow(item: item)
                                 }
-                            } else if state.busy {
-                                ProgressView()
-                            } else {
-                                Button("查询包裹") { Task { await state.refresh() } }
                             }
+                        } else if state.busy {
+                            ProgressView()
+                        } else {
+                            Button("查询包裹") { Task { await state.refresh() } }
                         }
-                        .listRowBackground(CampusRowBackground())
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
                 Section {
                     Button("刷新") { Task { await state.refresh() } }.disabled(state.busy)

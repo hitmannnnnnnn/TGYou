@@ -158,6 +158,9 @@ struct HomeView: View {
             gridLink("好友课表", icon: "person.2") { FriendsView() }
             gridLink("扫一扫", icon: "qrcode.viewfinder") { ScannerView() }
             gridLink("快递取件", icon: "shippingbox") { ExpressView() }
+            gridLink("考试安排", icon: "calendar.badge.clock") { ExamView() }
+            gridLink("成绩查询", icon: "chart.bar.doc.horizontal") { ScoreView() }
+            gridLink("我的待办", icon: "checklist") { StudyTodoView() }
         }
     }
 

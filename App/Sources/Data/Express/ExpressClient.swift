@@ -173,7 +173,7 @@ actor ExpressClient {
 
     func parcels() async throws -> [ExpressParcel] {
         switch platform {
-        case .jd: throw ExpressFailure.message("上游尚未实现京东包裹查询")
+        case .jd: return try await CampusWebLists.jdParcels(cookies: snapshot(), agent: userAgent)
         case .sf: return try ExpressParser.sfParcels(await sf("queryStudentWaittingWaybill"))
         case .taobao:
             var result: [ExpressParcel] = []

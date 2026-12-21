@@ -1,41 +1,11 @@
 import SwiftUI
 import WebKit
 
-/// 学习通：以网页方式接入。
-///
-/// ## 为什么不做原生协议层（先纠正一个说法）
-///
-/// 不是因为「需要校园网」—— 学习通是公网服务，跟校园网无关。真实原因是三条：
-///
-/// 1. **依赖未公开接口 + HTML 正则抽取**
-///    上游在这块有 4,562 行数据层：`WorkDetail`(712)、`WorkSubmitter`(536)、
-///    `NoticeExtract`(439) 全都在抓 `mooc1-api.chaoxing.com/examApi/intoexamorwork`、
-///    `/upload-ans`、`/mooc-ans/api/work` 这些 **App 端私有接口**，或者直接对
-///    页面 HTML 做正则。超星一改参数或改版，全线失效。
-///
-/// 2. **我无法验证**
-///    要真实学习通账号（手机号 + 密码，可能还有滑块）。没有账号就只能照着代码
-///    猜解析规则 —— 而猜出来的解析恰恰是最容易「看起来对、实际错」的那种。
-///
-/// 3. **写操作有副作用**
-///    `WorkSubmitter` 是**提交作业**。做错了比不做更糟，这和「下单/占座」是同一类。
-///
-/// ## 现在做了什么
-///
-/// 干净的 WKWebView 容器 + 上游真实用过的几个入口（都不是我编的 URL）。
-/// 登录状态由网站自己维护，不抓包、不保存超星凭据。
-///
-/// ## 以后要真做原生，需要什么
-///
-/// 需要一份**登录后的真实 HTML**（作业列表页 / 通知页）。
-/// 所以工具栏里有一个「导出当前页面 HTML」：登录后点一下，它会把
-/// `document.documentElement.outerHTML` 复制到剪贴板，脱敏后发过来，
-/// 解析规则就能像 U净 那样从「猜」变成「验证」。
 struct XuexitongView: View {
     @StateObject private var holder = WebViewHolder()
     @State private var exportResult: String?
 
-    private let home = URL(string: "https://i.chaoxing.com")!
+    var home: URL = URL(string: "https://i.chaoxing.com")!
 
     /// 入口都用上游 Kotlin 里真实出现过的地址，没有一条是我凭印象写的。
     private let entries: [(title: String, systemImage: String, url: String)] = [

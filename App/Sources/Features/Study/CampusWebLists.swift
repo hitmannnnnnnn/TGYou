@@ -1,0 +1,174 @@
+import Foundation
+import WebKit
+
+struct StudyTodo: Decodable, Identifiable {
+    let id: String
+    let title: String
+    let course: String
+    let remaining: String
+    let link: String
+
+    var destination: URL? {
+        guard let url = URL(string: link), url.scheme == "https", url.user == nil, url.password == nil,
+              url.port == nil, let host = url.host,
+              host == "chaoxing.com" || host.hasSuffix(".chaoxing.com") else { return nil }
+        return url
+    }
+}
+
+/// 复用学习通网站会话。京东仅在独立的临时 WebKit 容器里读取本次订单页。
+@MainActor
+enum CampusWebLists {
+    static let workList = URL(string: "https://mooc1-api.chaoxing.com/mooc-ans/work/stu-work")!
+
+    static func todos() async throws -> [StudyTodo] {
+        var request = URLRequest(url: workList)
+        request.setValue("https://mobilelearn.chaoxing.com/", forHTTPHeaderField: "Referer")
+        let data = try await read(request, script: homeworkScript, service: "学习通")
+        let items = try JSONDecoder().decode([StudyTodo].self, from: data)
+        guard items.allSatisfy({ $0.destination != nil }) else {
+            throw ExpressFailure.message("作业地址无法识别，请打开学习通查看")
+        }
+        return items
+    }
+
+    struct Parcel: Decodable {
+        let id, station, number, pickupCode, summary, status: String
+    }
+
+    static func jdParcels(cookies: [ExpressCookie], agent: String) async throws -> [ExpressParcel] {
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        for item in cookies where item.isValid && ExpressPlatform.jd.accepts(domain: item.domain) {
+            if let cookie = item.cookie { await config.websiteDataStore.httpCookieStore.setCookie(cookie) }
+        }
+        let request = URLRequest(url: URL(string: "https://order.m.jd.com/center/list.action")!)
+        let data = try await read(request, script: jdScript, service: "京东", config: config, agent: agent)
+        return try JSONDecoder().decode([Parcel].self, from: data).map {
+            ExpressParcel(id: $0.id, station: $0.station, number: $0.number,
+                          pickupCode: $0.pickupCode, summary: $0.summary, status: $0.status)
+        }
+    }
+
+    private static func read(_ request: URLRequest, script: String, service: String,
+                             config: WKWebViewConfiguration? = nil,
+                             agent: String = "") async throws -> Data {
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config ?? WKWebViewConfiguration())
+        if !agent.isEmpty { web.customUserAgent = agent }
+        var req = request
+        req.timeoutInterval = 12
+        req.cachePolicy = .reloadIgnoringLocalCacheData
+        web.load(req)
+        defer { web.stopLoading() }
+        let deadline = ContinuousClock.now.advanced(by: .seconds(16))
+        var attempts = 0
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(350))
+            guard !web.isLoading, let url = web.url else { continue }
+            guard url.scheme == "https", url.host == req.url?.host,
+                  !url.path.lowercased().contains("login") else {
+                throw ExpressFailure.message("请先登录\(service)并完成验证")
+            }
+            let result = try await web.evaluateJavaScript(script, in: nil, in: .defaultClient)
+            guard let text = result as? String else { break }
+            if text == "login" { throw ExpressFailure.message("请登录\(service)或完成网页验证") }
+            if text.hasPrefix("[") { return Data(text.utf8) }
+            attempts += 1
+            if attempts >= 12 { break }
+        }
+        throw ExpressFailure.message("\(service)列表未能读取，请稍后重试")
+    }
+
+    // 按学习通跨课程列表的 goTask 条目读取。详情地址只采用站内链接或页面给出的任务参数。
+    static let homeworkScript = #"""
+    (() => {
+      const body = document.body?.innerText || '';
+      const rows = [...document.querySelectorAll('li')].filter(n =>
+        /goTask|enc_task|taskrefId/i.test(n.outerHTML));
+      if (!rows.length) {
+        if (/登录密码|请先登录|验证码登录|安全验证/.test(body)) return 'login';
+        return /暂无作业|还没有作业|暂无任务|没有待完成的作业/.test(body) ? '[]' : '';
+      }
+      const items = new Map();
+      let failed = false;
+      for (const row of rows) {
+        const text = (row.innerText || row.textContent).replace(/\s+/g,' ').trim();
+        const title = row.querySelector('p,h3,h4,.title')?.textContent.trim() || '';
+        const meta = text.replace(title,'').replace(/《[^》]*》/g,'');
+        if (/已完成|已提交|已批阅|已批复|已通过|已评分|已打分|已交|待批阅|待评分|已截止|已过期|已结束|逾期/.test(meta)) continue;
+        const left = meta.match(/(?:剩余\s*)?(?:\d+(?:\.\d+)?\s*(?:天|日|小时|时|分钟|分|秒)\s*)+/)?.[0]?.trim() || '';
+        if (!left && row.querySelector('img[src*="-gray."]')) continue;
+        if (!left && !/未提交|未交|待提交|未完成|未开始|待完成/.test(meta)) { failed=true; continue; }
+        const params = new URLSearchParams();
+        let direct = '';
+        for (const raw of [row.getAttribute('data'), ...[...row.querySelectorAll('a[href]')].map(a=>a.getAttribute('href'))]) {
+          if (!raw || /^javascript:/i.test(raw)) continue;
+          let u; try { u = new URL(raw.includes('?') || !raw.includes('=') ? raw : '?'+raw, document.baseURI); } catch { continue; }
+          for(const [k,v] of u.searchParams) if(v && !params.has(k.toLowerCase())) params.set(k.toLowerCase(),v);
+          if (u.protocol==='https:' && u.hostname.endsWith('.chaoxing.com') && /\/(task|work|intoexamorwork|active)(\/|$)/i.test(u.pathname) && u.search && !/stu-work$/.test(u.pathname)) direct=u.href;
+        }
+        const pick=(...keys)=>keys.map(k=>params.get(k)).find(Boolean)||'';
+        const workId=pick('taskrefid','workid','workrelationid'), courseId=pick('courseid'), classId=pick('clazzid','classid'), enc=pick('enc_task','enc');
+        const id=workId || pick('activeid') || direct;
+        if(workId && courseId && classId && enc){
+          direct='https://mooc1.chaoxing.com/mooc-ans/mooc2/work/task?'+new URLSearchParams({
+            courseId,classId,cpi:pick('cpi'),workId,answerId:pick('answerid','workanswerid'),ut:'s',enc});
+        }
+        if(!direct || !id) { failed=true; continue; }
+        const course=text.match(/《([^》]+)》/)?.[1] || '';
+        let minutes=0;
+        for(const m of left.matchAll(/(\d+(?:\.\d+)?)\s*(天|日|小时|时|分钟|分|秒)/g))
+          minutes+=Number(m[1]) * (/天|日/.test(m[2])?1440:/时/.test(m[2])?60:m[2]==='秒'?1/60:1);
+        const remaining=left ? '剩余 '+left.replace(/^剩余\s*/,'') : (meta.match(/截止(?:时间)?[：: ]*[\d.\/\-月日 :]+/)?.[0] || '未标明截止时间');
+        if(!items.has(id)) items.set(id,{id,title:title||text.slice(0,42),course,remaining,link:direct,minutes:left?minutes:1e9});
+      }
+      if(failed && !items.size) return '';
+      return JSON.stringify([...items.values()].sort((a,b)=>a.minutes-b.minutes));
+    })()
+    """#
+
+    // 仅从已加载的订单卡片提取物流文字。订单号不当作运单号。
+    static let jdScript = #"""
+    (() => {
+      const body=document.body?.innerText || '';
+      if (/请先登录|短信验证码登录|安全验证|账号密码登录/.test(body)) return 'login';
+      const rows=[...document.querySelectorAll('[data-orderid],[data-order-id],.order_box,.order_item,.order-item,.orderItem,.order-card,.order_list > li,[class*="orderItem_"],[class*="orderCard_"]')];
+      if (!rows.length) {
+        // 京东移动页的组件类名可能带随机后缀，按物流状态向上寻找单个商品卡。
+        for (const label of document.querySelectorAll('span,div,strong,em')) {
+          if (!/^(待取件|待收货|待自提|等待收货|等待自提|运输中|配送中|派送中|已发货|已完成|已取消|已签收)$/.test(label.textContent.trim())) continue;
+          let parent=label.parentElement;
+          while (parent && parent!==document.body) {
+            const statuses=parent.innerText.match(/待取件|待收货|待自提|等待收货|等待自提|运输中|配送中|派送中|已发货|已完成|已取消|已签收/g) || [];
+            if (statuses.length>1) break;
+            if (parent.querySelector('img') && /查看物流|确认收货|再次购买|取件码|运单号/.test(parent.innerText)) {
+              if (!rows.includes(parent)) rows.push(parent);
+              break;
+            }
+            parent=parent.parentElement;
+          }
+        }
+      }
+      const items = new Map();
+      if (!rows.length) return /暂无订单|没有相关订单|没有找到相关订单/.test(body)?'[]':'';
+      let recognized=false, incomplete=false;
+      for (const row of rows) {
+        const text=(row.innerText||row.textContent).trim();
+        if (!text || text.length>3000) continue;
+        const status=text.match(/等待自提|待自提|待取件|待收货|等待收货|已到站|配送中|运输中|已发货|派送中|已签收|已完成|已取消|待付款|待发货|交易完成|已送达/)?.[0];
+        if (!status) continue;
+        recognized=true;
+        if (/已完成|已取消|待付款|待发货|交易完成|已签收|已送达/.test(status)) continue;
+        const number=text.match(/(?:运单号|物流单号|快递单号|配送单号)[：:\s]*([A-Za-z0-9-]{6,64})/)?.[1]||text.match(/\bJD[A-Z0-9]{8,30}\b/i)?.[0]||'';
+        const pickupCode=text.match(/(?:取件码|提货码|自提码)[：:\s]*([A-Za-z0-9-]{3,24})/)?.[1]||'';
+        const station=text.match(/(?:自提点|取件地点|提货点)[：:\s]*([^\n]{2,50})/)?.[1]||'';
+        const goods=row.querySelector('.goods_name,.goods-name,.product-name,.sku-name,.p-name,[class*="goodsName"],[class*="productName"]');
+        const summary=(goods?.textContent.trim()||row.querySelector('img[alt]')?.alt||text.split('\n').map(x=>x.trim()).find(x=>x.length>6 && !/订单|运单|收件|地址|电话|支付|取件码|金额/.test(x))||'').slice(0,110);
+        if (!summary && !number && !pickupCode && !station) { incomplete=true; continue; }
+        const id=number||row.getAttribute('data-orderid')||row.getAttribute('data-order-id')||[summary,pickupCode,station].join('|');
+        if ((summary||number||pickupCode||station) && !items.has(id)) items.set(id,{id,number,summary,station,pickupCode,status});
+      }
+      return items.size || (recognized && !incomplete) ? JSON.stringify([...items.values()]) : '';
+    })()
+    """#
+}
