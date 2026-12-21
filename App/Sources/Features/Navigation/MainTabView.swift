@@ -245,19 +245,32 @@ struct ProfileView: View {
                 .listRowBackground(CampusRowBackground())
 
                 Section("外观") {
-                    Picker(
-                        "主题",
-                        selection: Binding(
+                    let selected = AppTheme.resolve(model.settings.themeMode)
+                    Menu {
+                        Picker("主题", selection: Binding(
                             get: { AppTheme.resolve(model.settings.themeMode) },
-                            set: { theme in
-                                model.updateSettings { $0.themeMode = theme.rawValue }
+                            set: { theme in model.updateSettings { $0.themeMode = theme.rawValue } }
+                        )) {
+                            ForEach(AppTheme.allCases) { theme in
+                                Text(theme.label).tag(theme)
                             }
-                        )
-                    ) {
-                        ForEach(AppTheme.allCases) { theme in
-                            Text(theme.label).tag(theme)
                         }
+                        .pickerStyle(.inline)
+                    } label: {
+                        HStack {
+                            Text("主题").foregroundStyle(.primary)
+                            Spacer()
+                            Text(selected.label).foregroundStyle(selected.accent)
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.footnote.weight(.semibold))
+                                .foregroundStyle(selected.accent)
+                        }
+                        .contentShape(Rectangle())
                     }
+                    .buttonStyle(.plain)
+                    .tint(selected.accent)
+                    .accessibilityLabel("主题")
+                    .accessibilityValue(Text(selected.label))
                 }
                 .listRowBackground(CampusRowBackground())
 

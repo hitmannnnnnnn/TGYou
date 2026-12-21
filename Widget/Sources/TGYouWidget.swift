@@ -41,7 +41,7 @@ struct ScheduleWidgetView: View {
     private var current: Bool { entry.sharedContainerAvailable && entry.snapshot.isCurrent(on: entry.date) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: compact ? 10 : 9) {
+        VStack(alignment: .leading, spacing: 6) {
             header
             if !current || entry.snapshot.courses.isEmpty {
                 emptyState
@@ -130,58 +130,58 @@ struct ScheduleWidgetView: View {
     }
 
     private func smallCourse(_ course: WidgetSnapshot.Course) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let color = CoursePalette.color(for: course.name)
+        return VStack(alignment: .leading, spacing: 3) {
             Text(course.name)
-                .font(.system(size: 15, weight: .semibold))
+                .font(.system(size: 14, weight: .bold))
                 .lineLimit(2).minimumScaleFactor(0.8)
             if !course.subtitle.isEmpty {
                 Text(course.subtitle)
-                    .font(.system(size: 10, weight: .medium))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(2).minimumScaleFactor(0.85)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1).minimumScaleFactor(0.8)
             }
-            Spacer(minLength: 0)
-            HStack(spacing: 5) {
-                Text(course.timeText.isEmpty ? course.periodText : course.timeText)
-                    .font(.system(size: 17, weight: .bold, design: .rounded).monospacedDigit())
-                if course.ongoing(at: entry.date) { Text("上课中").font(.caption2.bold()) }
-            }
-            .foregroundStyle(accent).lineLimit(1).minimumScaleFactor(0.8)
+            Text("\(course.timeText)–\(course.endTimeText)")
+                .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                .lineLimit(1).minimumScaleFactor(0.75)
         }
+        .foregroundStyle(CoursePalette.textColor(for: course.name, scheme: colorScheme))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(7)
+        .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
     }
 
     private var courseList: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        VStack(alignment: .leading, spacing: 5) {
             ForEach(entry.snapshot.mediumCourses) { course in
-                HStack(spacing: 9) {
-                    Capsule()
-                        .fill(CoursePalette.color(for: course.name))
-                        .frame(width: 3, height: 32)
-                    VStack(alignment: .leading, spacing: 2) {
+                let color = CoursePalette.color(for: course.name)
+                HStack(spacing: 8) {
+                    Capsule().fill(color).frame(width: 4, height: 30)
+                    VStack(alignment: .leading, spacing: 1) {
                         Text(course.name)
-                            .font(.system(size: 15, weight: .semibold))
-                            .lineLimit(1)
+                            .font(.system(size: 14, weight: .bold))
+                            .lineLimit(1).minimumScaleFactor(0.8)
                         if !course.subtitle.isEmpty {
-                            Text(course.subtitle).minimumScaleFactor(0.85)
-                                .font(.system(size: 11))
-                                .foregroundStyle(.secondary)
-                                .lineLimit(1)
+                            Text(course.subtitle)
+                                .font(.system(size: 11, weight: .medium))
+                                .lineLimit(1).minimumScaleFactor(0.85)
                         }
                     }
-                    Spacer(minLength: 0)
-                    VStack(alignment: .trailing, spacing: 2) {
-                        Text(course.timeText.isEmpty ? "—" : course.timeText)
-                            .font(.system(size: 15, weight: .semibold, design: .rounded).monospacedDigit())
-                            .foregroundStyle(accent)
-                        Text(course.ongoing(at: entry.date) ? "上课中" : course.periodText)
-                            .font(.system(size: 10))
-                            .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    VStack(alignment: .trailing, spacing: 1) {
+                        Text(course.timeText)
+                        Text(course.endTimeText)
                     }
-                    .frame(width: 48, alignment: .trailing)
+                    .font(.system(size: 13, weight: .bold, design: .rounded).monospacedDigit())
+                    .fixedSize()
                 }
-                .frame(maxHeight: .infinity, alignment: .leading)
+                .foregroundStyle(CoursePalette.textColor(for: course.name, scheme: colorScheme))
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background(color.opacity(0.16), in: RoundedRectangle(cornerRadius: 11))
+                .accessibilityElement(children: .combine)
             }
         }
+        .frame(maxHeight: .infinity, alignment: .topLeading)
     }
 }
 

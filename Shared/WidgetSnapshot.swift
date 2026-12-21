@@ -27,6 +27,13 @@ struct WidgetSnapshot: Codable, Equatable {
         var end: Date?
         var id: String { "\(name)|\(place)|\(timeText)|\(periodText)" }
 
+        var endTimeText: String {
+            guard let end else { return "" }
+            let clock = Calendar.current.dateComponents([.hour, .minute], from: end)
+            guard let hour = clock.hour, let minute = clock.minute else { return "" }
+            return String(format: "%02d:%02d", hour, minute)
+        }
+
         func ongoing(at date: Date) -> Bool {
             guard let start, let end else { return false }
             return start <= date && date < end
