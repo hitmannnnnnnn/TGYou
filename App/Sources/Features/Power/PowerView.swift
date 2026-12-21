@@ -1,4 +1,3 @@
-import Charts
 import SwiftUI
 
 /// 宿舍电费：登录 → 四级选择 → 读数。
@@ -201,7 +200,13 @@ struct PowerView: View {
             }
             .listRowBackground(CampusRowBackground())
 
-            trendSection
+            Section {
+                LabeledContent("近 7 天日均", value: model.averageDaily.map {
+                    "\(PowerTrend.kwhText($0)) 度/天"
+                } ?? "暂无数据")
+                .monospacedDigit()
+            }
+            .listRowBackground(CampusRowBackground())
 
             if let error = model.errorText {
                 Section {
@@ -227,48 +232,6 @@ struct PowerView: View {
             .listRowBackground(CampusRowBackground())
 
         }
-    }
-
-    @ViewBuilder
-    private var trendSection: some View {
-        let daily = model.dailyUsage
-        let points = PowerTrend.fortnight(daily)
-        let dates = points.map { Date(timeIntervalSince1970: Double($0.dayStart) / 1000) }
-        let ticks = dates.count <= 4 ? dates : (0...3).map { dates[$0 * (dates.count - 1) / 3] }
-        Section {
-            if points.isEmpty {
-                Text("近 14 天暂无用电记录").foregroundStyle(.secondary)
-            } else {
-                Chart(points) { item in
-                    LineMark(x: .value("日期", Date(timeIntervalSince1970: Double(item.dayStart) / 1000)),
-                             y: .value("度", item.kwh))
-                        .symbol(.circle)
-                }
-                .chartXAxis {
-                    AxisMarks(values: ticks) {
-                        AxisGridLine()
-                        AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
-                    }
-                }
-                .frame(height: 170)
-            }
-
-            if !daily.isEmpty {
-                if let average = model.averageDaily {
-                    LabeledContent("近 7 天日均", value: "\(PowerTrend.kwhText(average)) 度/天")
-                }
-                if let left = model.estimatedDaysLeft {
-                    LabeledContent("按这个速度还能用", value: "\(PowerTrend.daysText(left)) 天")
-                }
-                LabeledContent(
-                    "记录以来合计",
-                    value: "\(PowerTrend.kwhText(PowerTrend.total(daily))) 度"
-                )
-            }
-        } header: {
-            Text("近 14 天用电趋势")
-        }
-        .listRowBackground(CampusRowBackground())
     }
 
     private func formatted(_ millis: Int64) -> String {
