@@ -88,11 +88,6 @@ struct ExamView: View {
         .campusPage()
         .navigationTitle("考试安排")
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Link("教务网页", destination: URL(string: "https://jwxs.tiangong.edu.cn/student/examinationManagement/examPlan/index")!)
-            }
-        }
         .task { load() }
         .onChange(of: model.sessionRevision) { _, _ in load() }
         .refreshable { load() }

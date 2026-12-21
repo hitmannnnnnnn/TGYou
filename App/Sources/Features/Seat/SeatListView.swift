@@ -13,6 +13,9 @@ struct SeatListView: View {
     @State private var bookingRoom: SeatRoom?
     @State private var requestID = UUID()
 
+    @ScaledMetric(relativeTo: .headline) private var floorWidth: CGFloat = 40
+    private let columnGap: CGFloat = 10
+
     private var dayText: String { day.key(at: reference) }
 
     var body: some View {
@@ -25,22 +28,23 @@ struct SeatListView: View {
                             day = option
                         } label: {
                             Text(option.title)
-                                .font(.headline)
+                                .font(.subheadline.weight(.semibold))
                                 .foregroundStyle(selected ? Color.campusViolet : Color.secondary)
-                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .frame(maxWidth: .infinity, minHeight: 34)
                                 .background(Color.campusViolet.opacity(selected ? 0.16 : 0), in: Capsule())
+                                .frame(minHeight: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
                         .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                .padding(4)
-                .background(Color.secondary.opacity(0.08), in: Capsule())
-                .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
+                .padding(.horizontal, 5)
+                .background { CampusRowBackground().clipShape(Capsule()) }
+                .listRowInsets(EdgeInsets())
                 .onChange(of: day) { _, _ in load() }
             }
-            .listRowBackground(CampusRowBackground())
+            .listRowBackground(Color.clear)
 
             if !hasSession {
                 Section {
@@ -134,38 +138,38 @@ struct SeatListView: View {
 
     @ViewBuilder
     private func roomRow(_ room: SeatRoom) -> some View {
+        let separatorInset = floorWidth + columnGap
         Button {
             guard dayText == day.key(at: Date()) else { checkDay(); return }
             bookingRoom = room
         } label: {
             let parts = SeatRoom.displayParts(room.name)
-            HStack(spacing: 12) {
-                if let floor = parts.floor {
-                    Text(floor)
-                        .font(.title3.bold())
-                        .foregroundStyle(Color.campusViolet)
-                        .frame(minWidth: 36)
-                        .fixedSize()
-                }
-                VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: columnGap) {
+                Text(parts.floor ?? "")
+                    .font(.title3.bold().monospacedDigit())
+                    .foregroundStyle(Color.campusViolet)
+                    .frame(width: floorWidth)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(parts.area).font(.headline)
-                    HStack(spacing: 12) {
-                        if !room.openText.isEmpty {
-                            Label(room.openText, systemImage: "clock")
-                        }
-                        if room.capacity > 0 {
-                            Label("共 \(room.capacity) 座", systemImage: "chair")
-                        }
+                    if !room.openText.isEmpty || room.capacity > 0 {
+                        let details = [
+                            room.openText,
+                            room.capacity > 0 ? "共 \(room.capacity) 座" : ""
+                        ].filter { !$0.isEmpty }
+                        Text(details.joined(separator: "  ·  "))
+                            .font(.footnote.monospacedDigit())
+                            .foregroundStyle(.secondary)
                     }
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
                 }
-                Spacer(minLength: 0)
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .padding(.vertical, 3)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in separatorInset }
     }
 
     private func load() {
