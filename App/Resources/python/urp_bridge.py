@@ -3553,18 +3553,18 @@ def fetch_free_classroom_json(base_url: str = "", building: str = "", date: str 
     """供桥接层使用的 JSON 字符串出口，保留既有调用入口。"""
     args = (base_url, building, date, period, week, page, local_filter, periods, term, full_day)
     # 仅对只读查询重试一次。首轮超时时放弃部分结果，重新核验校区。
-    for attempt in range(2):
-        budget = {"end": time.monotonic() + (3 if attempt == 0 else 7), "expired": False}
+    for attempt, seconds in enumerate((4, 4) if full_day else (4, 12)):
+        budget = {"end": time.monotonic() + seconds, "expired": False}
         _classroom_clock.budget = budget
         try:
             result = _classroom_once(*args)
         finally:
             _classroom_clock.budget = None
-        if not budget["expired"] and time.monotonic() < budget["end"]:
-            return result
-        if attempt:
-            if not budget["expired"]:
+        if not budget["expired"]:
+            # 最后一页已成功，解析跨过时限也不丢弃完整结果或重复请求。
+            if attempt or time.monotonic() < budget["end"] or json.loads(result).get("ok"):
                 return result
+        if attempt:
             return json.dumps({"ok": False, "date": date, "note": "教务响应超时，请下拉重试"}, ensure_ascii=False)
         _SESSIONS.get(_norm_base(base_url), {}).pop("classroom_position", None)
 

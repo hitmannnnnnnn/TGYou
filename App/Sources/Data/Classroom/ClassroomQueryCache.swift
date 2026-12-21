@@ -66,10 +66,9 @@ actor ClassroomQueryCache {
                        gate: ClassroomQueryGate = .shared,
                        loader: @escaping @Sendable () async throws -> FreeClassroom.Page) async throws -> PreparedSnapshot {
         if !force, let hit = cachedPrepared(key: key) { return hit }
-        let snapshot = try await ClassroomQueryGate.bounded {
-            try await gate.run {
-                try await self.fetch(key: key, force: force, loader: loader)
-            }
+        // 全天 4 + 4 秒，普通 4 + 12 秒，另留 2 秒处理桥接与持久化。
+        let snapshot = try await gate.run(queryLimit: key.period == -1 ? .seconds(10) : .seconds(18)) {
+            try await self.fetch(key: key, force: force, loader: loader)
         }
         return prepare(snapshot, digest: key.digest)
     }

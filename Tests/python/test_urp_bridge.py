@@ -1029,14 +1029,19 @@ def simulated_query(*args):
     except TimeoutError:
         return '{"ok":false}'
 
-for retry_ok in (True, False):
-    slow.get.reset_mock()
-    slow.get.side_effect = [TimeoutError(), Mock(status_code=200, content=b"") if retry_ok else TimeoutError()]
-    with patch.object(urp_bridge, "_classroom_once", side_effect=simulated_query):
-        refreshed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu"))
-    assert refreshed["ok"] == retry_ok and slow.get.call_count == 2
-    assert 0 < slow.get.call_args_list[0].kwargs["timeout"] <= 3
-    assert 0 < slow.get.call_args_list[1].kwargs["timeout"] <= 7
+for full_day, retry_seconds in ((False, 12), (True, 4)):
+    for retry_ok in (True, False):
+        slow.get.reset_mock()
+        slow.get.side_effect = [TimeoutError(), Mock(status_code=200, content=b"") if retry_ok else TimeoutError()]
+        with patch.object(urp_bridge, "_classroom_once", side_effect=simulated_query), patch.object(urp_bridge.time, "monotonic", return_value=100):
+            refreshed = json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu", full_day=full_day))
+        assert refreshed["ok"] == retry_ok and slow.get.call_count == 2
+        assert [call.kwargs["timeout"] for call in slow.get.call_args_list] == [4, retry_seconds]
+
+# 合成完整结果：页面解析刚好跨过 4 秒时不重复整轮查询。
+with patch.object(urp_bridge, "_classroom_once", return_value='{"ok":true}') as late, patch.object(urp_bridge.time, "monotonic", side_effect=[0, 4.1]):
+    assert json.loads(urp_bridge.fetch_free_classroom_json("https://example.edu"))["ok"]
+    late.assert_called_once()
 slow.get.reset_mock()
 slow.get.side_effect = TimeoutError("synthetic timeout")
 timing = {}

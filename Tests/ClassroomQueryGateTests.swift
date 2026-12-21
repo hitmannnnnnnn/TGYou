@@ -30,6 +30,24 @@ final class ClassroomQueryGateTests: XCTestCase {
         func next() -> Int { calls += 1; return 2 }
     }
 
+    // 合成排队时间超过单次执行上限，真正轮到时仍应有完整的查询时间。
+    func testQueueDoesNotConsumeQueryLimit() async throws {
+        let gate = ClassroomQueryGate()
+        let probe = Probe()
+        let first = Task { try await gate.run { try await probe.first() } }
+        while !(await probe.started) { try await Task.sleep(for: .milliseconds(10)) }
+        let second = Task {
+            try await gate.run(queueLimit: .seconds(3), queryLimit: .milliseconds(200)) {
+                await probe.next()
+            }
+        }
+        try await Task.sleep(for: .milliseconds(350))
+        await probe.release()
+        _ = try await first.value
+        let value = try await second.value
+        XCTAssertEqual(value, 2)
+    }
+
     func testCancelledWaiterNeverRunsAndLatestQueryFollows() async throws {
         let gate = ClassroomQueryGate()
         let probe = Probe()

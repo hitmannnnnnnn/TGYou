@@ -122,7 +122,11 @@ struct FreeClassroomView: View {
 
         }
         .searchable(text: $query, prompt: "教室号")
-        .refreshable { await load(forceRefresh: true) }
+        .refreshable {
+            // 已在联网时不再追加一次同条件强刷。
+            guard !loading else { return }
+            await load(forceRefresh: true)
+        }
     }
 
     private var loginGate: some View {
@@ -563,7 +567,7 @@ struct FreeClassroomView: View {
                 guard requestID == id, !Task.isCancelled else { return }
                 loading = true
                 // 只对真正需要联网的连续变更消抖。
-                if custom { try await Task.sleep(for: .milliseconds(200)) }
+                if custom && !force { try await Task.sleep(for: .milliseconds(200)) }
                 guard requestID == id else { return }
                 prepared = try await ClassroomQueryCache.shared.fetchPrepared(key: cacheKey, force: force) {
                     try Task.checkCancellation()
