@@ -15,6 +15,11 @@ struct TGYouApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                .onOpenURL { url in
+                    if url.scheme == "tgyoualipay", url.host == "safepay" {
+                        TGRechargeReturn(url)
+                    }
+                }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background { PowerBackground.schedule() }

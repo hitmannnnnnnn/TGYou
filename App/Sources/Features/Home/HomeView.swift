@@ -17,18 +17,24 @@ struct HomeView: View {
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(spacing: 18) {
+                VStack(alignment: .leading, spacing: 14) {
+                    Text("校园信息")
+                        .font(.largeTitle.bold())
+                        .accessibilityAddTraits(.isHeader)
                     agendaCard
                     powerCard
                     functionGrid
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 4)
+                .padding(.top, 8)
                 .padding(.bottom, 24)
             }
             .background { CampusBackdrop() }
-            .navigationTitle("校园信息")
-            .navigationBarTitleDisplayMode(.large)
+            .toolbar(.hidden, for: .navigationBar)
+            .scrollDisabled(drag != nil)
+            .navigationDestination(item: $selected) { id in
+                destination(id).toolbar(.visible, for: .navigationBar)
+            }
             .onAppear { power = PowerStore().load(); now = Date() }
             .onReceive(ticker) { now = $0; power = PowerStore().load() }
         }
@@ -150,45 +156,107 @@ struct HomeView: View {
 
     // MARK: - 功能格子
 
-    private var functionGrid: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 3), spacing: 12) {
-            gridLink("空闲教室", icon: "door.left.hand.open") { FreeClassroomView() }
-            gridLink("座位预约", icon: "chair.lounge") { SeatListView() }
-            gridLink("U净", icon: "washer") { UJingView() }
-            gridLink("好友课表", icon: "person.2") { FriendsView() }
-            gridLink("扫一扫", icon: "qrcode.viewfinder") { ScannerView() }
-            gridLink("快递取件", icon: "shippingbox") { ExpressView() }
-            gridLink("考试安排", icon: "calendar.badge.clock") { ExamView() }
-            gridLink("成绩查询", icon: "chart.bar.doc.horizontal") { ScoreView() }
-            gridLink("我的待办", icon: "checklist") { StudyTodoView() }
+    @AppStorage("campus.grid.order.v1") private var savedOrder = ""
+    @State private var selected: Int?
+    @GestureState private var drag: GridDrag?
+
+    private struct GridDrag {
+        let id: Int
+        let offset: CGSize
+        let target: Int
+    }
+
+    private static let shortcuts: [(title: String, icon: String)] = [
+        ("空闲教室", "door.left.hand.open"),
+        ("座位预约", "chair.lounge"),
+        ("U净", "washer"),
+        ("好友课表", "person.2"),
+        ("扫一扫", "qrcode.viewfinder"),
+        ("快递取件", "shippingbox"),
+        ("考试安排", "calendar.badge.clock"),
+        ("成绩查询", "chart.bar.doc.horizontal"),
+        ("我的待办", "checklist"),
+    ]
+
+    @ViewBuilder private func destination(_ id: Int) -> some View {
+        switch id {
+        case 0: FreeClassroomView()
+        case 1: SeatListView()
+        case 2: UJingView()
+        case 3: FriendsView()
+        case 4: ScannerView()
+        case 5: ExpressView()
+        case 6: ExamView()
+        case 7: ScoreView()
+        case 8: StudyTodoView()
+        default: EmptyView()
         }
     }
 
-    private func gridLink<Destination: View>(
-        _ title: String, icon: String, @ViewBuilder destination: @escaping () -> Destination
-    ) -> some View {
-        NavigationLink {
-            destination()
-        } label: {
-            Color.clear
-                .aspectRatio(1, contentMode: .fit)
-                .overlay {
+    private var functionGrid: some View {
+        GeometryReader { proxy in
+            let step = (proxy.size.width + 10) / 3
+            let order = CampusGrid.order(savedOrder)
+            let preview = drag.map { CampusGrid.move(order, $0.id, to: $0.target) } ?? order
+            ZStack(alignment: .topLeading) {
+                ForEach(0..<9, id: \.self) { id in
+                    let origin = order.firstIndex(of: id) ?? id
+                    let lifted = drag?.id == id
+                    let index = lifted ? origin : (preview.firstIndex(of: id) ?? origin)
+                    let item = Self.shortcuts[id]
                     VStack(spacing: 8) {
-                        Image(systemName: icon)
+                        Image(systemName: item.icon)
                             .font(.system(size: 36))
                             .campusIcon(size: 44)
-                        Text(title)
+                        Text(item.title)
                             .font(.system(size: 17, weight: .semibold))
-                            .foregroundStyle(.primary)
                             .lineLimit(1)
-                            .minimumScaleFactor(0.85)
+                            .minimumScaleFactor(0.8)
                     }
                     .padding(.horizontal, 4)
+                    .frame(width: step - 10, height: step - 10)
+                    .campusCard(radius: 18)
+                    .contentShape(Rectangle())
+                    .scaleEffect(lifted ? 0.95 : 1)
+                    .shadow(color: .black.opacity(lifted ? 0.24 : 0), radius: 8)
+                    .offset(x: CGFloat(index % 3) * step, y: CGFloat(index / 3) * step)
+                    .animation(.snappy(duration: 0.2), value: index)
+                    .offset(lifted ? (drag?.offset ?? .zero) : .zero)
+                    .zIndex(lifted ? 1 : 0)
+                    .gesture(reorder(id, origin, step, order).exclusively(before: TapGesture()
+                        .onEnded { selected = id }))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(item.title)
+                    .accessibilityAddTraits(.isButton)
+                    .accessibilityAction { selected = id }
+                    .accessibilitySortPriority(Double(9 - index))
+                    .accessibilityAdjustableAction { direction in
+                        save(order, id, origin + (direction == .increment ? 1 : -1))
+                    }
                 }
-                .campusCard(radius: 18)
-                .contentShape(Rectangle())
+            }
         }
-        .buttonStyle(.plain)
+        .aspectRatio(1, contentMode: .fit)
+        .sensoryFeedback(.selection, trigger: drag?.target)
+    }
+
+    private func save(_ order: [Int], _ id: Int, _ target: Int) {
+        savedOrder = CampusGrid.move(order, id, to: target).map(String.init).joined(separator: ",")
+    }
+
+    private func reorder(_ id: Int, _ origin: Int, _ step: CGFloat, _ order: [Int]) -> some Gesture {
+        LongPressGesture(minimumDuration: 0.38, maximumDistance: 12)
+            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
+            .updating($drag) { value, state, _ in
+                guard case .second(true, let movement) = value else { return }
+                let delta = movement?.translation ?? .zero
+                let point = CampusGrid.position(origin, delta, step)
+                state = GridDrag(id: id, offset: point.offset, target: point.target)
+            }
+            .onEnded { value in
+                guard case .second(true, let movement?) = value else { return }
+                save(order, id, CampusGrid.position(origin, movement.translation, step).target)
+            }
     }
 
     // MARK: - 工具
@@ -226,5 +294,28 @@ struct HomeView: View {
         formatter.locale = Locale(identifier: "zh_CN")
         formatter.dateFormat = "yyyy-MM-dd"
         return formatter.string(from: Date(timeIntervalSince1970: Double(millis) / 1000))
+    }
+}
+
+enum CampusGrid {
+    static func order(_ saved: String) -> [Int] {
+        let ids = saved.split(separator: ",").compactMap { Int($0) }
+        return ids.count == 9 && Set(ids) == Set(0..<9) ? ids : Array(0..<9)
+    }
+
+    static func move(_ order: [Int], _ id: Int, to target: Int) -> [Int] {
+        guard order.indices.contains(target), let from = order.firstIndex(of: id) else { return order }
+        var result = order
+        result.remove(at: from)
+        result.insert(id, at: target)
+        return result
+    }
+
+    static func position(_ origin: Int, _ delta: CGSize, _ step: CGFloat) -> (offset: CGSize, target: Int) {
+        guard step > 0 else { return (.zero, origin) }
+        let col = CGFloat(origin % 3), row = CGFloat(origin / 3)
+        let x = min(2, max(0, col + delta.width / step))
+        let y = min(2, max(0, row + delta.height / step))
+        return (CGSize(width: (x-col)*step, height: (y-row)*step), Int(y.rounded())*3 + Int(x.rounded()))
     }
 }

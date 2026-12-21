@@ -57,7 +57,7 @@ jobs:
           key: python-ios-support-3.12-b13
 
       - name: Prepare CPython runtime
-        run: bash scripts/fetch-python.sh
+        run: bash scripts/fetch-python.sh && bash scripts/fetch-alipay.sh
 
       - name: Install XcodeGen
         run: brew install xcodegen

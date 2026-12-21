@@ -19,20 +19,18 @@ struct StudyTodoView: View {
                     Label("暂无未完成的作业", systemImage: "checkmark.circle")
                 } else {
                     ForEach(items) { item in
-                        if let url = item.destination {
-                            NavigationLink {
-                                XuexitongView(home: url)
-                            } label: {
-                                VStack(alignment: .leading, spacing: 7) {
-                                    Text(item.title).font(.headline)
-                                    if !item.course.isEmpty {
-                                        Text(item.course).font(.subheadline).foregroundStyle(.secondary)
-                                    }
-                                    Label(item.remaining, systemImage: "clock")
-                                        .font(.subheadline.weight(.medium)).foregroundStyle(theme.accent)
+                        NavigationLink {
+                            XuexitongView(home: CampusWebLists.workList, taskID: item.id)
+                        } label: {
+                            VStack(alignment: .leading, spacing: 7) {
+                                Text(item.title).font(.headline)
+                                if !item.course.isEmpty {
+                                    Text(item.course).font(.subheadline).foregroundStyle(.secondary)
                                 }
-                                .padding(.vertical, 6)
+                                Label(item.remaining, systemImage: "clock")
+                                    .font(.subheadline.weight(.medium)).foregroundStyle(theme.accent)
                             }
+                            .padding(.vertical, 6)
                         }
                     }
                 }

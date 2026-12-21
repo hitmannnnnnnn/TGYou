@@ -51,7 +51,7 @@ jobs:
           key: python-ios-support-3.12-b13
 
       - name: Prepare CPython runtime
-        run: bash scripts/fetch-python.sh
+        run: bash scripts/fetch-python.sh && bash scripts/fetch-alipay.sh
 
       # 打包后确认放进 IPA 的是真机扩展模块（*-iphoneos.so），
       # 而不是模拟器的 —— 后者会让真机上 import math 直接失败。

@@ -67,22 +67,21 @@ enum UJingRecharge {
         return (orderInfo, url)
     }
 
-    /// 现成收银台优先。仅对充值接口返回的支付宝 App 订单启用洗衣机的轮换方式。
-    static func paymentTargets(_ result: UJingAPI.UJingResult) -> [URL] {
-        guard result.ok else { return [] }
-        let direct = checkoutURL(result).map { [$0] } ?? []
+    // 已签名的订单原文交给官方 SDK，不再拼接浏览器跳转地址。
+    static func sdkOrder(_ result: UJingAPI.UJingResult) -> String? {
+        guard result.ok else { return nil }
         let info = payInfo(result)
         let raw = info.orderInfo.isEmpty ? string(result.object?["payInfo"]) : info.orderInfo
         let order = raw.contains("=") ? raw : (raw.removingPercentEncoding ?? raw)
         var fields: [String: String] = [:]
         for part in order.split(separator: "&") {
             let pair = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
-            guard pair.count == 2, fields[String(pair[0])] == nil else { return direct }
+            guard pair.count == 2, fields[String(pair[0])] == nil else { return nil }
             fields[String(pair[0])] = String(pair[1])
         }
         guard fields["method"] == "alipay.trade.app.pay",
-              ["app_id", "biz_content", "sign"].allSatisfy({ !(fields[$0] ?? "").isEmpty }) else { return direct }
-        return direct + AlipayLauncher.targets(orderInfo: order, url: "")
+              ["app_id", "biz_content", "sign"].allSatisfy({ !(fields[$0] ?? "").isEmpty }) else { return nil }
+        return order
     }
 
     /// 只接受响应里的收银台地址，不将 App 支付的签名串拼成网页。

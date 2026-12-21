@@ -37,9 +37,13 @@ final class CampusWebListsTests: XCTestCase {
         let item = try XCTUnwrap(list.last)
         XCTAssertEqual(item.course, "课程")
         XCTAssertEqual(item.remaining, "剩余 2 天 3 小时")
-        let url = try XCTUnwrap(item.destination)
-        XCTAssertEqual(url.path, "/mooc-ans/mooc2/work/task")
-        XCTAssertTrue(url.absoluteString.contains("enc=test%2Bx"))
+        let script = try CampusWebLists.openTaskScript(item.id)
+        let fixture = html.replacingOccurrences(of: "test%2Bx", with: "fresh%2By")
+            .replacingOccurrences(of: "goTask()", with: "this.setAttribute('data-open','yes')")
+        let clicked = try await parse(script + "; document.querySelector('li[data-open] p')?.textContent", html: fixture)
+        XCTAssertEqual(clicked, "合成练习")
+        let missing = try await parse(CampusWebLists.openTaskScript("other"), html: fixture)
+        XCTAssertEqual(missing, "missing")
     }
 
     @MainActor

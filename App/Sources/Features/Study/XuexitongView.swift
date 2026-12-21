@@ -7,6 +7,8 @@ struct XuexitongView: View {
 
     var home: URL = URL(string: "https://i.chaoxing.com")!
 
+    var taskID: String? = nil
+
     /// 入口都用上游 Kotlin 里真实出现过的地址，没有一条是我凭印象写的。
     private let entries: [(title: String, systemImage: String, url: String)] = [
         ("首页", "house", "https://i.chaoxing.com"),
@@ -74,7 +76,7 @@ struct XuexitongView: View {
             }
         }
         .task {
-            holder.load(home)
+            holder.load(home, taskID: taskID)
         }
         .alert("已复制", isPresented: Binding(
             get: { exportResult != nil },
@@ -146,6 +148,7 @@ final class WebViewHolder: NSObject, ObservableObject {
 
     let webView: WKWebView
 
+    private var pendingTaskID: String?
     private var loadedOnce = false
 
     override init() {
@@ -155,12 +158,20 @@ final class WebViewHolder: NSObject, ObservableObject {
         super.init()
 
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         webView.allowsBackForwardNavigationGestures = true
     }
 
-    func load(_ url: URL) {
+    func load(_ url: URL, taskID: String?) {
         guard !loadedOnce else { return }
         loadedOnce = true
+        pendingTaskID = taskID
+        if url == CampusWebLists.workList {
+            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+            request.setValue("https://mobilelearn.chaoxing.com/", forHTTPHeaderField: "Referer")
+            webView.load(request)
+            return
+        }
         isLoading = true
         loadFailed = false
         webView.load(URLRequest(url: url))
@@ -168,6 +179,7 @@ final class WebViewHolder: NSObject, ObservableObject {
 
     /// 从入口条跳转（不受 loadedOnce 限制）
     func open(_ url: URL) {
+        pendingTaskID = nil
         loadedOnce = true
         isLoading = true
         loadFailed = false
@@ -234,6 +246,19 @@ extension WebViewHolder: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isLoading = false
         syncState()
+        if let id = pendingTaskID, let url = webView.url, url.scheme == "https",
+           url.host == CampusWebLists.workList.host, url.path == CampusWebLists.workList.path {
+            pendingTaskID = nil
+            Task { @MainActor in
+                guard let script = try? CampusWebLists.openTaskScript(id) else { return }
+                for _ in 0..<16 {
+                    guard webView.url == url, !webView.isLoading else { return }
+                    guard let result = try? await CampusWebLists.evaluate(script, on: webView),
+                          result != "clicked", result != "login" else { return }
+                    try? await Task.sleep(for: .milliseconds(250))
+                }
+            }
+        }
         // 网页登录成功后把 Cookie 复制到 HTTPCookieStorage，
         // 座位/作业这些用 URLSession 的接口才拿得到登录态。
         Task { @MainActor in
@@ -255,5 +280,16 @@ extension WebViewHolder: WKNavigationDelegate {
         isLoading = false
         loadFailed = true
         syncState()
+    }
+}
+
+extension WebViewHolder: WKUIDelegate {
+    func webView(_ webView: WKWebView, createWebViewWith configuration: WKWebViewConfiguration,
+                 for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
+        if action.targetFrame == nil, let url = action.request.url, url.scheme == "https",
+           let host = url.host, host == "chaoxing.com" || host.hasSuffix(".chaoxing.com") {
+            webView.load(action.request)
+        }
+        return nil
     }
 }

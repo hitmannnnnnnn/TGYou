@@ -6,14 +6,7 @@ struct StudyTodo: Decodable, Identifiable {
     let title: String
     let course: String
     let remaining: String
-    let link: String
 
-    var destination: URL? {
-        guard let url = URL(string: link), url.scheme == "https", url.user == nil, url.password == nil,
-              url.port == nil, let host = url.host,
-              host == "chaoxing.com" || host.hasSuffix(".chaoxing.com") else { return nil }
-        return url
-    }
 }
 
 /// 复用学习通网站会话。京东仅在独立的临时 WebKit 容器里读取本次订单页。
@@ -25,11 +18,7 @@ enum CampusWebLists {
         var request = URLRequest(url: workList)
         request.setValue("https://mobilelearn.chaoxing.com/", forHTTPHeaderField: "Referer")
         let data = try await read(request, script: homeworkScript, service: "学习通")
-        let items = try JSONDecoder().decode([StudyTodo].self, from: data)
-        guard items.allSatisfy({ $0.destination != nil }) else {
-            throw ExpressFailure.message("作业地址无法识别，请打开学习通查看")
-        }
-        return items
+        return try JSONDecoder().decode([StudyTodo].self, from: data)
     }
 
     struct Parcel: Decodable {
@@ -93,9 +82,16 @@ enum CampusWebLists {
         throw ExpressFailure.message("\(service)列表未能读取，请稍后重试")
     }
 
-    // 按学习通跨课程列表的 goTask 条目读取。详情地址只采用站内链接或页面给出的任务参数。
-    static let homeworkScript = #"""
-    (() => {
+    // 列表和跳转使用同一套匹配规则，签名、来源页和跳转参数交给学习通页面处理。
+    static let homeworkScript = homeworkFunction + "(null)"
+
+    static func openTaskScript(_ id: String) throws -> String {
+        let argument = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
+        return homeworkFunction + "(" + argument + ")"
+    }
+
+    private static let homeworkFunction = #"""
+    (selected => {
       const body = document.body?.innerText || '';
       const rows = [...document.querySelectorAll('li')].filter(n =>
         /goTask|enc_task|taskrefId/i.test(n.outerHTML));
@@ -122,23 +118,29 @@ enum CampusWebLists {
           if (u.protocol==='https:' && u.hostname.endsWith('.chaoxing.com') && /\/(task|work|intoexamorwork|active)(\/|$)/i.test(u.pathname) && u.search && !/stu-work$/.test(u.pathname)) direct=u.href;
         }
         const pick=(...keys)=>keys.map(k=>params.get(k)).find(Boolean)||'';
-        const workId=pick('taskrefid','workid','workrelationid'), courseId=pick('courseid'), classId=pick('clazzid','classid'), enc=pick('enc_task','enc');
-        const id=workId || pick('activeid') || direct;
-        if(workId && courseId && classId && enc){
-          direct='https://mooc1.chaoxing.com/mooc-ans/mooc2/work/task?'+new URLSearchParams({
-            courseId,classId,cpi:pick('cpi'),workId,answerId:pick('answerid','workanswerid'),ut:'s',enc});
+        const workId=pick('taskrefid','workid','workrelationid','activeid');
+        const id=workId ? JSON.stringify([pick('courseid'),pick('clazzid','classid'),workId]) : direct;
+        if (!id) { failed=true; continue; }
+        if (selected !== null) {
+          if (id !== selected) continue;
+          const trigger = row.matches('[onclick*="goTask"]') ? row :
+              row.querySelector('[onclick*="goTask"],a[href*="goTask"]') ||
+              (direct && [...row.querySelectorAll('a[href]')].find(a => a.href === direct)) || row;
+          row.scrollIntoView({block:'center'});
+          trigger.click();
+          return 'clicked';
         }
-        if(!direct || !id) { failed=true; continue; }
         const course=text.match(/《([^》]+)》/)?.[1] || '';
         let minutes=0;
         for(const m of left.matchAll(/(\d+(?:\.\d+)?)\s*(天|日|小时|时|分钟|分|秒)/g))
           minutes+=Number(m[1]) * (/天|日/.test(m[2])?1440:/时/.test(m[2])?60:m[2]==='秒'?1/60:1);
         const remaining=left ? '剩余 '+left.replace(/^剩余\s*/,'') : (meta.match(/截止(?:时间)?[：: ]*[\d.\/\-月日 :]+/)?.[0] || '未标明截止时间');
-        if(!items.has(id)) items.set(id,{id,title:title||text.slice(0,42),course,remaining,link:direct,minutes:left?minutes:1e9});
+        if(!items.has(id)) items.set(id,{id,title:title||text.slice(0,42),course,remaining,minutes:left?minutes:1e9});
       }
+      if (selected !== null) return 'missing';
       if(failed && !items.size) return '';
       return JSON.stringify([...items.values()].sort((a,b)=>a.minutes-b.minutes));
-    })()
+    })
     """#
 
     // 仅从已加载的订单卡片提取物流文字。订单号不当作运单号。

@@ -30,6 +30,9 @@ targets:
       - path: App/Resources/pyhome
         type: folder
         buildPhase: resources
+      - path: Frameworks/AlipaySDK.bundle
+        type: file
+        buildPhase: resources
       - path: App/Resources/Assets.xcassets
         buildPhase: resources
       - path: App/Resources/kaoyan
@@ -49,6 +52,7 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.hitman.tgyou
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         PRODUCT_NAME: TGYou
+        OTHER_LDFLAGS: "$(inherited) -ObjC -lc++ -lz -framework CFNetwork -framework SystemConfiguration -framework QuartzCore -framework CoreGraphics -framework CoreMotion -framework CoreTelephony -framework CoreText -framework WebKit"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: App/Info.plist
@@ -62,6 +66,8 @@ targets:
       - target: TGYouWidget
         embed: true
       # 由 scripts/fetch-python.sh 下载，动态库，需嵌入并签名
+      - framework: Frameworks/AlipaySDK.xcframework
+        embed: false
       - framework: Frameworks/Python.xcframework
         embed: true
     scheme:
