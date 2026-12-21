@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 /// 宿舍电费：登录 → 四级选择 → 读数。
@@ -200,13 +201,7 @@ struct PowerView: View {
             }
             .listRowBackground(CampusRowBackground())
 
-            Section {
-                LabeledContent("近 7 天日均", value: model.averageDaily.map {
-                    "\(PowerTrend.kwhText($0)) 度/天"
-                } ?? "暂无数据")
-                .monospacedDigit()
-            }
-            .listRowBackground(CampusRowBackground())
+            trendSection
 
             if let error = model.errorText {
                 Section {
@@ -232,6 +227,39 @@ struct PowerView: View {
             .listRowBackground(CampusRowBackground())
 
         }
+    }
+
+    private var trendSection: some View {
+        let daily = model.dailyUsage
+        let points = PowerTrend.fortnight(daily)
+        let dates = points.map { Date(timeIntervalSince1970: Double($0.dayStart) / 1000) }
+        let ticks = dates.count <= 4 ? dates : (0...3).map { dates[$0 * (dates.count - 1) / 3] }
+        Section {
+            if points.isEmpty {
+                Text("近 14 天暂无用电记录").foregroundStyle(.secondary)
+            } else {
+                Chart(points) { item in
+                    LineMark(x: .value("日期", Date(timeIntervalSince1970: Double(item.dayStart) / 1000)),
+                             y: .value("度", item.kwh))
+                        .symbol(.circle)
+                }
+                .chartXAxis {
+                    AxisMarks(values: ticks) {
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
+                    }
+                }
+                .frame(height: 170)
+            }
+
+            LabeledContent("近 7 天日均", value: model.averageDaily.map {
+                "\(PowerTrend.kwhText($0)) 度/天"
+            } ?? "暂无数据")
+            .monospacedDigit()
+        } header: {
+            Text("近 14 天用电趋势")
+        }
+        .listRowBackground(CampusRowBackground())
     }
 
     private func formatted(_ millis: Int64) -> String {
