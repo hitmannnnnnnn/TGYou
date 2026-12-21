@@ -28,6 +28,18 @@ struct WasherDraft: Codable, Equatable {
 struct WasherSavedState: Codable, Equatable {
     var favorites: [SavedWasher] = []
     var draft: WasherDraft?
+
+    // 历史订单里的机号只在门店内有意义，不能替代设备 ID 或二维码。
+    mutating func syncFavorite(from order: UJingModels.WasherOrder) -> SavedWasher? {
+        guard order.canSyncFavorite else { return nil }
+        if let index = favorites.firstIndex(where: { $0.id == order.deviceID }) {
+            favorites[index].name = order.deviceText
+            return favorites[index]
+        }
+        let washer = SavedWasher(id: order.deviceID, qr: "", name: order.deviceText)
+        favorites.append(washer)
+        return washer
+    }
 }
 struct WasherSavedStore {
     let directory: URL

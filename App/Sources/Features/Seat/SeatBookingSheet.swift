@@ -73,11 +73,6 @@ struct SeatBookingSheet: View {
                                 .buttonStyle(.borderless)
                         }
                     }
-                    if capacity > 0 {
-                        Text("这个房间共 \(capacity) 个座位。也可以打开座位图点位置。")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                    }
                 } header: {
                     Text("座位")
                 }

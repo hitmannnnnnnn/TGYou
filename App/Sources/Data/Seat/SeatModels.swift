@@ -8,6 +8,18 @@ struct SeatRoom: Identifiable, Equatable, Hashable {
     var capacity: Int
     /// -1 表示列表接口不给这个值（未知），选了房间才有
     var available: Int
+
+    // 只改展示，预约仍用原始房间 ID 和名称。
+    static func displayParts(_ name: String) -> (floor: String?, area: String) {
+        guard let split = name.firstIndex(of: "楼") else { return (nil, name) }
+        let prefix = String(name[..<split]).trimmingCharacters(in: .whitespaces)
+        let digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
+        let area = String(name[name.index(after: split)...])
+            .trimmingCharacters(in: CharacterSet(charactersIn: " ·•-　"))
+        guard let floor = Int(prefix) ?? digits.firstIndex(of: prefix), floor > 0, !area.isEmpty
+        else { return (nil, name) }
+        return ("\(floor)F", area)
+    }
 }
 
 // ⚠️ 关于「选座」的边界（别被模型误导）

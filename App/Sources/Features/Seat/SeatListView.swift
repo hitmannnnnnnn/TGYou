@@ -18,14 +18,26 @@ struct SeatListView: View {
     var body: some View {
         List {
             Section {
-                Picker("日期", selection: $day) {
+                HStack(spacing: 4) {
                     ForEach(SeatBookingDay.allCases, id: \.self) { option in
-                        let label = String(option.key(at: reference).suffix(5)).replacingOccurrences(of: "-", with: "/")
-                        Text("\(option.title)  \(label)")
-                            .tag(option)
+                        let selected = day == option
+                        Button {
+                            day = option
+                        } label: {
+                            Text(option.title)
+                                .font(.headline)
+                                .foregroundStyle(selected ? Color.campusViolet : Color.secondary)
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .background(Color.campusViolet.opacity(selected ? 0.16 : 0), in: Capsule())
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selected ? .isSelected : [])
                     }
                 }
-                .pickerStyle(.segmented)
+                .padding(4)
+                .background(Color.secondary.opacity(0.08), in: Capsule())
+                .listRowInsets(EdgeInsets(top: 6, leading: 10, bottom: 6, trailing: 10))
                 .onChange(of: day) { _, _ in load() }
             }
             .listRowBackground(CampusRowBackground())
@@ -126,20 +138,32 @@ struct SeatListView: View {
             guard dayText == day.key(at: Date()) else { checkDay(); return }
             bookingRoom = room
         } label: {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(room.name).font(.subheadline.weight(.medium))
-            HStack(spacing: 10) {
-                if !room.openText.isEmpty {
-                    Label(room.openText, systemImage: "clock")
+            let parts = SeatRoom.displayParts(room.name)
+            HStack(spacing: 12) {
+                if let floor = parts.floor {
+                    Text(floor)
+                        .font(.title3.bold())
+                        .foregroundStyle(Color.campusViolet)
+                        .frame(minWidth: 36)
+                        .fixedSize()
                 }
-                if room.capacity > 0 {
-                    Label("共 \(room.capacity) 座", systemImage: "chair")
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(parts.area).font(.headline)
+                    HStack(spacing: 12) {
+                        if !room.openText.isEmpty {
+                            Label(room.openText, systemImage: "clock")
+                        }
+                        if room.capacity > 0 {
+                            Label("共 \(room.capacity) 座", systemImage: "chair")
+                        }
+                    }
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
             }
-            .font(.caption2)
-            .foregroundStyle(.secondary)
-        }
-        .padding(.vertical, 2)
+            .padding(.vertical, 3)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
     }

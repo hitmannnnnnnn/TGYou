@@ -141,6 +141,29 @@ final class UJingModelsTests: XCTestCase {
         XCTAssertTrue(first.deviceText.contains("号机"))
     }
 
+    func testSyncWasherFromHistory() throws {
+        var order = try XCTUnwrap(UJingModels.washerOrders(try result("ujing_washer_history")).first)
+        XCTAssertEqual(order.deviceID, "80001")
+        // 合成同机多单，验证按设备去重，不覆盖扫码原文或手动别名。
+        order.deviceID = "synthetic-washer"
+        order.storeName = "合成门店"
+        order.deviceNo = "3"
+        var saved = WasherSavedState()
+        XCTAssertEqual(saved.syncFavorite(from: order)?.name, "合成门店 · 3 号机")
+        guard saved.favorites.count == 1 else { return XCTFail("未添加设备") }
+        saved.favorites[0].customName = "自定义"
+        saved.favorites[0].qr = "synthetic-qr"
+        order.id += 1
+        order.deviceNo = "4"
+        let updated = saved.syncFavorite(from: order)
+        XCTAssertEqual(updated?.name, "合成门店 · 4 号机")
+        XCTAssertEqual(updated?.displayName, "自定义")
+        XCTAssertEqual(updated?.qr, "synthetic-qr")
+        order.deviceID = ""
+        XCTAssertNil(saved.syncFavorite(from: order))
+        XCTAssertEqual(saved.favorites.count, 1)
+    }
+
     func testWasherOrderDeviceTextHandlesMissingParts() {
         var order = UJingModels.WasherOrder(
             id: 1, deviceTypeName: "波轮机", deviceNo: "2", storeName: "示例苑",

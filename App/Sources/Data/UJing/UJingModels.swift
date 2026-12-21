@@ -358,6 +358,8 @@ enum UJingModels {
         var remainTime: Int
         var washStartTime: String = ""
         var workMinutes: Int = 0
+        var deviceID: String = ""
+        var canSyncFavorite: Bool { !deviceID.isEmpty && deviceID != "0" && !deviceText.isEmpty }
         var inProgress: Bool { ["21", "22", "24", "30", "40"].contains(status) }
 
         var finished: Bool { status == "50" }
@@ -404,7 +406,8 @@ enum UJingModels {
                     payFlag: int(item["payFlag"]),
                     remainTime: int(item["remainTime"]),
                     washStartTime: string(item["washStartTime"]),
-                    workMinutes: int(item["workTime"])
+                    workMinutes: int(item["workTime"]),
+                    deviceID: string(item["deviceId"])
                 )
             )
         }

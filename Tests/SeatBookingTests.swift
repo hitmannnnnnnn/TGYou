@@ -7,6 +7,16 @@ import XCTest
 /// 期望值用 Python 的 hashlib 独立算过，不是照抄实现输出。
 final class SeatBookingTests: XCTestCase {
 
+    func testRoomFloorDisplay() {
+        // 合成区域，不改动原始房间名。
+        let parts = SeatRoom.displayParts("二楼 · 合成阅览区")
+        XCTAssertEqual(parts.floor, "2F")
+        XCTAssertEqual(parts.area, "合成阅览区")
+        XCTAssertEqual(SeatRoom.displayParts("3楼·合成区").floor, "3F")
+        XCTAssertEqual(SeatRoom.displayParts("主楼 · 合成区").area, "主楼 · 合成区")
+        XCTAssertNil(SeatRoom.displayParts("二楼").floor)
+    }
+
     func testBookingDaysAcrossShanghaiMidnight() throws {
         let clock = ISO8601DateFormatter()
         let before = try XCTUnwrap(clock.date(from: "2026-12-31T15:59:59Z"))

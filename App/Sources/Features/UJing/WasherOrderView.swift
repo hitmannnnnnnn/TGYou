@@ -11,6 +11,7 @@ struct WasherOrderView: View {
     @Environment(AppModel.self) private var model
     @State private var cancellingID = ""
     @State private var confirmCancel = false
+    @State private var expectedDeviceID: String?
     @StateObject private var state = WasherOrderState()
     @Environment(\.scenePhase) private var scenePhase
     @State private var namingID: String?
@@ -24,7 +25,7 @@ struct WasherOrderView: View {
             }
             if state.orderID.isEmpty {
                 Section {
-                    Button { state.showScanner = true } label: {
+                    Button { expectedDeviceID = nil; state.showScanner = true } label: {
                         Label("扫码洗衣服", systemImage: "qrcode.viewfinder").fontWeight(.semibold)
                     }.disabled(state.busy)
                     if state.busy { ProgressView(state.stepText) }
@@ -35,9 +36,22 @@ struct WasherOrderView: View {
             if state.orderID.isEmpty && !state.favorites.isEmpty {
                 Section("常用洗衣机") {
                     ForEach(state.favorites) { washer in
-                        Button(washer.displayName) {
-                            state.qrText = washer.qr
-                            Task { await state.scan() }
+                        Button {
+                            if washer.qr.isEmpty {
+                                expectedDeviceID = washer.id
+                                state.showScanner = true
+                            } else {
+                                state.qrText = washer.qr
+                                Task { await state.scan(expectedID: washer.id) }
+                            }
+                        } label: {
+                            HStack {
+                                Text(washer.displayName)
+                                Spacer()
+                                if washer.qr.isEmpty {
+                                    Text("首次扫码").font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
                         }.disabled(state.busy || !state.orderID.isEmpty)
                         .swipeActions(allowsFullSwipe: false) {
                             Button("删除", role: .destructive) { state.removeFavorite(washer.id) }
@@ -194,8 +208,9 @@ struct WasherOrderView: View {
         .sheet(isPresented: $state.showScanner) {
             ScannerView { code in
                 state.showScanner = false
+                let expected = expectedDeviceID
                 state.qrText = code
-                Task { await state.scan() }
+                Task { await state.scan(expectedID: expected) }
             }
 
         }
@@ -378,6 +393,17 @@ final class WasherOrderState: ObservableObject {
             failed = true
         }
     }
+    func syncFavorite(_ order: UJingModels.WasherOrder) -> String {
+        guard let account, account.loggedIn else { return "请先登录 U净" }
+        var updated = saved
+        updated.favorites = favorites
+        guard let washer = updated.syncFavorite(from: order) else { return "订单缺少设备信息，请扫码添加。" }
+        guard savedStore.save(updated, account: account) else { return "未能保存常用洗衣机，请重试。" }
+        saved = updated
+        favorites = updated.favorites
+        return "已同步到常用洗衣机：\(washer.displayName)"
+    }
+
     func renameFavorite(_ id: String, name: String) {
         let name = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !name.isEmpty, let index = favorites.firstIndex(where: { $0.id == id }) else { return }
@@ -581,7 +607,7 @@ final class WasherOrderState: ObservableObject {
         }
     }
 
-    func scan() async {
+    func scan(expectedID: String? = nil) async {
         guard !busy, orderID.isEmpty else { return }
         guard let account, account.loggedIn else {
             message = "请先登录 U净"
@@ -615,6 +641,12 @@ final class WasherOrderState: ObservableObject {
                 failed = true
                 return
             }
+            if let expectedID, parsed.deviceID != expectedID {
+                message = "扫码设备与常用洗衣机不符，请核对机号后重试。"
+                failed = true
+                qrText = ""
+                return
+            }
             device = parsed
             // 与历史订单字段兼容；扫码未返回名称时使用本机别名，不把设备标识展示为名称。
             let payload = result.object?["result"] as? [String: Any] ?? [:]
@@ -624,7 +656,7 @@ final class WasherOrderState: ObservableObject {
                 let favorite = SavedWasher(id: parsed.deviceID, qr: qr, name: name)
                 if let index = favorites.firstIndex(where: { $0.id == favorite.id }) {
                     favorites[index].qr = qr
-                    if !parts.isEmpty { favorites[index].name = name }
+                    if parts.count == 2 { favorites[index].name = name }
                 } else { favorites.append(favorite) }
                 save()
             }
@@ -822,12 +854,14 @@ private enum UJingAPIErrorForWasher: LocalizedError {
 private struct WasherHistoryView: View {
     @ObservedObject var state: WasherOrderState
     @Environment(\.dismiss) private var dismiss
+    @State private var feedback: String?
+
     var body: some View {
         List(state.history) { order in
-            Group {
-                if order.closed || (!state.orderID.isEmpty && state.orderID != String(order.id)) {
-                    summary(order)
-                } else {
+            let canOpen = !order.closed && (state.orderID.isEmpty || state.orderID == String(order.id))
+            let canSync = order.canSyncFavorite
+            VStack(alignment: .leading, spacing: 6) {
+                if canOpen {
                     Button {
                         if state.openHistoryOrder(order) {
                             dismiss()
@@ -836,19 +870,41 @@ private struct WasherHistoryView: View {
                     } label: {
                         HStack {
                             summary(order)
-                            Spacer()
                             Image(systemName: "chevron.right").font(.footnote).foregroundStyle(.tertiary)
                         }
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .disabled(state.busy)
+                }
+                if canSync {
+                    Button {
+                        feedback = state.syncFavorite(order)
+                    } label: {
+                        VStack(alignment: .leading, spacing: 6) {
+                            if !canOpen { summary(order) }
+                            Label("同步到常用洗衣机", systemImage: "star")
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(.tint)
+                        }
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                } else if !canOpen {
+                    summary(order)
                 }
             }
+            .disabled(state.busy)
             .listRowBackground(CampusRowBackground())
         }
         .campusPage()
         .navigationTitle("洗衣订单")
+        .alert("常用洗衣机", isPresented: Binding(
+            get: { feedback != nil }, set: { if !$0 { feedback = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: {
+            Text(feedback ?? "")
+        }
     }
 
     private func summary(_ order: UJingModels.WasherOrder) -> some View {
