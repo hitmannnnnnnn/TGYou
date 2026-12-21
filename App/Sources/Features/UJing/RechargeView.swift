@@ -10,8 +10,9 @@ struct RechargeView: View {
     @State private var message = ""
     @State private var pendingItem: UJingRecharge.Item?
     @State private var awaitingReturn = false
-    @Environment(\.openURL) private var openURL
-    @State private var checkout: URL?
+    @State private var targets: [URL] = []
+    @State private var attempt = 0
+    @State private var tried = false
     @State private var useOfficialApp = false
     @State private var paymentAmount = ""
 
@@ -38,21 +39,22 @@ struct RechargeView: View {
                     Button("刷新余额") { Task { await refreshBalance() } }
                 }
                 .listRowBackground(CampusRowBackground())
-            } else if let checkout {
+            } else if !targets.isEmpty {
                 Section {
-                    Button("打开支付宝支付 \(paymentAmount)") {
+                    Button(tried && targets.count > 1 ? "换一种方式打开支付宝" : "打开支付宝支付 \(paymentAmount)") {
                         awaitingReturn = true
-                        openURL(checkout) { ok in
-                            if !ok {
+                        tried = true
+                        AlipayLauncher.openRotating(targets, attempt: &attempt) { _, _, opened in
+                            if !opened {
                                 awaitingReturn = false
-                                useOfficialApp = true
-                                message = "收银台无法打开"
+                                message = "无法打开收银台，请尝试其他方式或前往 U 净查看订单。"
                             }
                         }
                     }
+                    .disabled(awaitingReturn)
                     Button("查询充值结果") { Task { await checkPayment() } }
                     Button("返回金额选择") {
-                        self.checkout = nil
+                        targets = []
                         awaitingReturn = false
                         message = "已付款请先核对余额，避免重复充值。"
                     }
@@ -127,7 +129,7 @@ struct RechargeView: View {
     }
 
     private func create(_ item: UJingRecharge.Item) async {
-        guard account.loggedIn, !busy, checkout == nil, !useOfficialApp, items.contains(item) else { return }
+        guard account.loggedIn, !busy, targets.isEmpty, !useOfficialApp, items.contains(item) else { return }
         busy = true
         message = ""
         defer { busy = false }
@@ -140,27 +142,30 @@ struct RechargeView: View {
                 message = result.message.isEmpty ? "创建充值单失败" : result.message
                 return
             }
-            guard let url = UJingRecharge.checkoutURL(result) else {
+            let options = UJingRecharge.paymentTargets(result)
+            guard !options.isEmpty else {
                 useOfficialApp = true
                 message = "这笔充值没有可用的收银台链接"
                 return
             }
             paymentAmount = item.priceText
-            checkout = url
+            attempt = 0
+            tried = false
+            targets = options
         } catch {
             message = "未确认建单结果，请先核对订单。"
         }
     }
 
     private func checkPayment() async {
-        guard account.loggedIn, !busy, checkout != nil else { return }
+        guard account.loggedIn, !busy, !targets.isEmpty else { return }
         busy = true
         defer { busy = false }
         // 接口只返回最近一单，不把其他订单的成功状态当成本单凭证。
         let status = try? await UJingAPI.rechargeLastStatus(token: account.token)
         await refreshBalance()
         if let status, UJingRecharge.paid(status) {
-            self.checkout = nil
+            targets = []
             message = "最近一笔充值已支付，请核对余额。"
         } else {
             message = "暂未确认到账，请核对余额。若收银台未显示，请前往 U 净查看订单。"

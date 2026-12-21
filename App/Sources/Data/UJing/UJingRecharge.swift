@@ -60,10 +60,29 @@ enum UJingRecharge {
         let orderInfo = firstNonEmpty(
             string(payInfo?["orderInfo"]),
             string(data?["orderInfo"]),
-            string(data?["orderStr"])
+            string(data?["orderStr"]),
+            string(payInfo?["orderStr"])
         )
         let url = firstNonEmpty(string(payInfo?["url"]), string(data?["url"]))
         return (orderInfo, url)
+    }
+
+    /// 现成收银台优先。仅对充值接口返回的支付宝 App 订单启用洗衣机的轮换方式。
+    static func paymentTargets(_ result: UJingAPI.UJingResult) -> [URL] {
+        guard result.ok else { return [] }
+        let direct = checkoutURL(result).map { [$0] } ?? []
+        let info = payInfo(result)
+        let raw = info.orderInfo.isEmpty ? string(result.object?["payInfo"]) : info.orderInfo
+        let order = raw.contains("=") ? raw : (raw.removingPercentEncoding ?? raw)
+        var fields: [String: String] = [:]
+        for part in order.split(separator: "&") {
+            let pair = part.split(separator: "=", maxSplits: 1, omittingEmptySubsequences: false)
+            guard pair.count == 2, fields[String(pair[0])] == nil else { return direct }
+            fields[String(pair[0])] = String(pair[1])
+        }
+        guard fields["method"] == "alipay.trade.app.pay",
+              ["app_id", "biz_content", "sign"].allSatisfy({ !(fields[$0] ?? "").isEmpty }) else { return direct }
+        return direct + AlipayLauncher.targets(orderInfo: order, url: "")
     }
 
     /// 只接受响应里的收银台地址，不将 App 支付的签名串拼成网页。
@@ -71,7 +90,7 @@ enum UJingRecharge {
         guard result.ok, let data = result.object else { return nil }
         let raw = string(data["payInfo"])
         let nested = (data["payInfo"] as? [String: Any]) ?? WasherOrder.jsonObject(raw)
-        for text in [string(nested?["url"]), string(data["url"]), raw] {
+        for text in [string(nested?["url"]), string(data["url"]), string(data["payUrl"]), raw] {
             if let url = cashier(text) { return url }
         }
         return nil

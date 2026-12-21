@@ -106,4 +106,16 @@ final class UJingRechargeTests: XCTestCase {
             XCTAssertNil(UJingRecharge.checkoutURL(result(["url": invalid])))
         }
     }
+    // 合成订单，仅比对候选地址，不发起支付。
+    func testRechargeUsesWasherTargets() {
+        let order = "app_id=1&method=alipay.trade.app.pay&biz_content=%7B%7D&sign=x%2By"
+        let expected = AlipayLauncher.targets(orderInfo: order, url: "")
+        XCTAssertGreaterThan(expected.count, 1)
+        for data in [["payInfo": ["orderInfo": order]] as [String: Any],
+                     ["payInfo": ["orderStr": order]], ["payInfo": order]] {
+            XCTAssertEqual(UJingRecharge.paymentTargets(result(data)), expected)
+        }
+        XCTAssertTrue(UJingRecharge.paymentTargets(result(["orderInfo": "method=alipay.trade.app.pay"])).isEmpty)
+        XCTAssertTrue(UJingRecharge.paymentTargets(result(["orderInfo": order + "&sign=y"])).isEmpty)
+    }
 }
