@@ -55,8 +55,8 @@ private struct CampusPage: ViewModifier {
             .background {
                 if theme == .system { CampusBackdrop() }
             }
-            .toolbarBackground(theme == .system ? Color.campusCanvas : Color(uiColor: .systemBackground),
-                               for: .navigationBar)
+            // 让系统随滚动处理导航栏边缘，避免纯色栏截断页面渐变。
+            .toolbarBackground(.automatic, for: .navigationBar)
     }
 }
 

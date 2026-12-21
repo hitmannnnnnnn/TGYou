@@ -7,6 +7,14 @@ import XCTest
 /// 「相邻读数相减 → 每日用电 → 日均 → 估算」这条链路算得对。
 final class PowerTrendTests: XCTestCase {
 
+    func testFortnightIncludesTodayAndSkipsOlderReadings() {
+        let now = Date(timeIntervalSince1970: Double(millis("2027-01-03 10:00")) / 1000)
+        let samples = ["2026-12-20", "2026-12-21", "2027-01-03", "2027-01-04"].map {
+            DailyUsage(dayStart: millis($0 + " 00:00"), kwh: 1, samples: 1)
+        }
+        XCTAssertEqual(PowerTrend.fortnight(samples, now: now, calendar: calendar), [samples[1], samples[2]])
+    }
+
     private var calendar: Calendar = {
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = TimeZone(identifier: "Asia/Shanghai")!

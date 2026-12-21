@@ -155,6 +155,14 @@ enum PowerTrend {
             .sorted { $0.dayStart < $1.dayStart }
     }
 
+    /// 包含今天的 14 个自然日，缺失的日期不补零，也不拿更早的记录凑数。
+    static func fortnight(_ daily: [DailyUsage], now: Date = Date(), calendar: Calendar = .current) -> [DailyUsage] {
+        let today = calendar.startOfDay(for: now)
+        guard let start = calendar.date(byAdding: .day, value: -13, to: today) else { return [] }
+        let bounds = millis(start)...millis(today)
+        return daily.filter { bounds.contains($0.dayStart) }
+    }
+
     /// 最近 `days` 天的日均用电；没有可用数据返回 nil。
     static func averageDaily(_ daily: [DailyUsage], days: Int = 7) -> Double? {
         let tail = daily.suffix(days).filter { $0.kwh > epsilon }

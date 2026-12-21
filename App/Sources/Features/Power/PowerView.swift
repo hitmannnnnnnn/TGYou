@@ -9,7 +9,6 @@ struct PowerView: View {
     @State private var model = PowerModel()
     @State private var account: String = ""
     @State private var password: String = ""
-    @State private var hourly = true
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
@@ -232,47 +231,29 @@ struct PowerView: View {
 
     @ViewBuilder
     private var trendSection: some View {
-        let points = PowerTrend.hourly(model.history, deviceCode: model.config.deviceCode)
+        let daily = model.dailyUsage
+        let points = PowerTrend.fortnight(daily)
+        let dates = points.map { Date(timeIntervalSince1970: Double($0.dayStart) / 1000) }
+        let ticks = dates.count <= 4 ? dates : (0...3).map { dates[$0 * (dates.count - 1) / 3] }
         Section {
-            Picker("时间范围", selection: $hourly) {
-                Text("近 24 小时").tag(true)
-                Text("近 14 天").tag(false)
-            }.pickerStyle(.segmented)
-            if hourly {
-                if points.isEmpty {
-                    Text("暂无用电趋势")
-                        .font(.footnote).foregroundStyle(.secondary)
-                } else {
-                    Chart(points) { item in
-                        LineMark(x: .value("时间", Date(timeIntervalSince1970: Double(item.id) / 1000)),
-                                 y: .value("度/小时", item.rate),
-                                 series: .value("区间", item.segment))
-                            .symbol(.circle)
-                    }
-                    .chartXScale(domain: Date().addingTimeInterval(-86400)...Date())
-                    .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) {
-                        AxisGridLine()
-                        AxisValueLabel(format: .dateTime.hour().minute())
-                    } }
-                    .chartYScale(domain: .automatic(includesZero: true))
-                    .frame(height: 170)
-                    if let last = points.last {
-                        LabeledContent("最近时段平均", value: "\(PowerTrend.kwhText(last.rate)) 度/小时")
-                    }
-                }
-            } else if model.dailyUsage.isEmpty {
-                Text("暂无每日用电记录").foregroundStyle(.secondary)
+            if points.isEmpty {
+                Text("近 14 天暂无用电记录").foregroundStyle(.secondary)
             } else {
-                Chart(Array(model.dailyUsage.suffix(14))) { item in
+                Chart(points) { item in
                     LineMark(x: .value("日期", Date(timeIntervalSince1970: Double(item.dayStart) / 1000)),
                              y: .value("度", item.kwh))
                         .symbol(.circle)
                 }
-                .chartXAxis { AxisMarks(values: .automatic(desiredCount: 4)) }
+                .chartXAxis {
+                    AxisMarks(values: ticks) {
+                        AxisGridLine()
+                        AxisValueLabel(format: .dateTime.month(.defaultDigits).day())
+                    }
+                }
                 .frame(height: 170)
             }
 
-            if !model.dailyUsage.isEmpty {
+            if !daily.isEmpty {
                 if let average = model.averageDaily {
                     LabeledContent("近 7 天日均", value: "\(PowerTrend.kwhText(average)) 度/天")
                 }
@@ -281,11 +262,11 @@ struct PowerView: View {
                 }
                 LabeledContent(
                     "记录以来合计",
-                    value: "\(PowerTrend.kwhText(PowerTrend.total(model.dailyUsage))) 度"
+                    value: "\(PowerTrend.kwhText(PowerTrend.total(daily))) 度"
                 )
             }
         } header: {
-            Text("用电趋势")
+            Text("近 14 天用电趋势")
         }
         .listRowBackground(CampusRowBackground())
     }
