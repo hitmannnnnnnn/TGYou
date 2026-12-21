@@ -114,40 +114,29 @@ struct CampusMark: View {
 }
 
 struct CampusLaunchView: View {
+    let revealing: Bool
     @Environment(\.campusTheme) private var theme
     @State private var entered = false
 
     var body: some View {
         ZStack {
             CampusBackdrop()
-            RadialGradient(colors: [theme.accent.opacity(0.28), .clear],
+            RadialGradient(colors: [theme.accent.opacity(0.22), .clear],
                            center: .center, startRadius: 0, endRadius: 320)
-                .scaleEffect(entered ? 1.25 : 0.45)
                 .ignoresSafeArea()
-                .animation(.easeOut(duration: 0.65), value: entered)
 
             CampusMark(size: 112)
-                .overlay {
-                    LinearGradient(colors: [.clear, .white.opacity(0.33), .clear],
-                                   startPoint: .leading, endPoint: .trailing)
-                        .frame(width: 60, height: 170)
-                        .rotationEffect(.degrees(24))
-                        .offset(x: entered ? 130 : -130)
-                        .animation(.easeInOut(duration: 0.48).delay(0.12), value: entered)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 26, style: .continuous))
-                .shadow(color: theme.accent.opacity(0.25), radius: 24, y: 14)
-                .scaleEffect(entered ? 1 : 0.74)
-                .offset(y: entered ? -22 : 10)
-                .opacity(entered ? 1 : 0)
-                .animation(.smooth(duration: 0.4), value: entered)
+                .scaleEffect(entered ? 1 : 0.9)
+                .opacity(entered ? 1 : 0.35)
+                .animation(.easeOut(duration: 0.44), value: entered)
+                .scaleEffect(revealing ? 1.08 : 1)
+                .offset(y: revealing ? -32 : -22)
 
             Text("TGYou")
                 .font(.system(size: 28, weight: .bold, design: .rounded))
                 .tracking(2)
                 .opacity(entered ? 1 : 0)
-                .offset(y: entered ? 0 : 12)
-                .animation(.easeOut(duration: 0.28).delay(0.12), value: entered)
+                .animation(.easeOut(duration: 0.32).delay(0.08), value: entered)
                 .frame(maxHeight: .infinity, alignment: .bottom)
                 .padding(.bottom, 46)
         }

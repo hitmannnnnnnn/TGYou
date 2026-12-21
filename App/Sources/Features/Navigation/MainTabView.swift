@@ -5,6 +5,7 @@ import SwiftUI
 /// 首页是用户要求的「开屏主菜单」：今日还剩哪些课、宿舍电费、常用功能入口，
 /// 一屏看完，细节再点进去。它与「发现」不重复 —— 「发现」是完整功能清单。
 struct MainTabView: View {
+    let launchComplete: Bool
     @Environment(AppModel.self) private var model
 
     /// 保持其他页面的既有Tab标识。
@@ -31,14 +32,12 @@ struct MainTabView: View {
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
                 .tag(4)
         }
-        .task {
+        .task(id: launchComplete && scenePhase == .active) {
+            guard launchComplete, scenePhase == .active else { return }
             while !Task.isCancelled {
-                if scenePhase == .active { await power.refreshIfDue() }
+                await power.refreshIfDue()
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
             }
-        }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { Task { await power.refreshIfDue() } }
         }
     }
 }

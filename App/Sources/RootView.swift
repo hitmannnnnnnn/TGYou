@@ -4,6 +4,7 @@ import UIKit
 /// 顶层容器：未登录显示登录页，已登录显示课表；验证码用 sheet 呈现。
 struct RootView: View {
     @State private var opening = true
+    @State private var revealing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var model = AppModel()
     @Environment(\.scenePhase) private var scenePhase
@@ -18,28 +19,32 @@ struct RootView: View {
                 if !model.welcome.completed {
                     WelcomeView(visible: !showingLaunch)
                 } else if model.isLoggedIn {
-                    MainTabView()
+                    MainTabView(launchComplete: !showingLaunch)
                 } else {
                     LoginView()
                 }
             }
-            .scaleEffect(showingLaunch ? 0.95 : 1)
-            .offset(y: showingLaunch ? 30 : 0)
             .allowsHitTesting(!showingLaunch)
             .accessibilityHidden(showingLaunch)
 
             if showingLaunch {
-                CampusLaunchView()
-                    .transition(.scale(scale: 1.16).combined(with: .opacity))
+                CampusLaunchView(revealing: revealing)
+                    .opacity(revealing ? 0 : 1)
+                    .transition(.identity)
                     .zIndex(1)
             }
         }
         .environment(model)
-        .task {
+        .task(id: reduceMotion) {
             guard showingLaunch else { opening = false; return }
-            // 首屏在遮罩下提前布局。图标入场和扫光共 650 ms，首屏切入 350 ms。
-            do { try await Task.sleep(for: .milliseconds(650)) } catch { return }
-            withAnimation(.smooth(duration: 0.35)) { opening = false }
+            // 首页保持原尺寸。只淡出遮罩，等最后一帧显示完再解除交互限制。
+            do { try await Task.sleep(for: .milliseconds(540)) } catch { return }
+            guard !Task.isCancelled else { return }
+            withAnimation(.easeInOut(duration: 0.46), completionCriteria: .removed) {
+                revealing = true
+            } completion: {
+                opening = false
+            }
         }
         .preferredColorScheme(theme.colorScheme)
         .sheet(isPresented: $model.isCaptchaPresented) {
@@ -64,9 +69,10 @@ struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.2), value: model.phase)
-        .task { if model.isLoggedIn { model.refreshWidgetSnapshot() } }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .active { model.handleForeground() }
+        // 冷启动和回到前台走同一入口，避免重复构建和写入小组件快照。
+        .task(id: !showingLaunch && scenePhase == .active) {
+            guard !showingLaunch, scenePhase == .active, !Task.isCancelled else { return }
+            model.handleForeground()
         }
     }
 }
