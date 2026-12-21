@@ -36,12 +36,13 @@ struct ExamView: View {
                 .listRowBackground(CampusRowBackground())
             }
             if let page, !page.items.isEmpty {
-                Section("考试安排（\(page.items.count)）") {
-                    ForEach(page.items) { item in
+                ForEach(page.items) { item in
+                    Section {
                         ExamRow(item: item)
+                            .listRowInsets(EdgeInsets(top: 18, leading: 18, bottom: 18, trailing: 18))
                     }
+                    .listRowBackground(CampusRowBackground())
                 }
-                .listRowBackground(CampusRowBackground())
                 if !page.note.isEmpty {
                     Section {
                         Text(page.note)
@@ -82,6 +83,8 @@ struct ExamView: View {
                 .listRowBackground(CampusRowBackground())
             }
         }
+        .listStyle(.insetGrouped)
+        .listSectionSpacing(14)
         .campusPage()
         .navigationTitle("考试安排")
         .navigationBarTitleDisplayMode(.inline)
@@ -133,51 +136,97 @@ struct ExamView: View {
 
 // MARK: - 单条考试
 
+/// 只拆分完整的教务时间串，遇到特殊安排时原样展示。
+struct ExamTimeDisplay {
+    let dateLine: String?
+    let timeLine: String
+
+    init(_ raw: String) {
+        let pattern = #/^(?:第?(\d+)周\s*)?(\d{4})-(\d{1,2})-(\d{1,2})\s*(?:(?:星期|周)([一二三四五六日天])\s*)?(\d{1,2}:\d{2})\s*[-–—~至]\s*(\d{1,2}:\d{2})$/#
+        guard let match = raw.wholeMatch(of: pattern),
+              let month = Int(match.3), let day = Int(match.4) else {
+            dateLine = nil
+            timeLine = raw
+            return
+        }
+        let weekday = match.5.map { " 周\($0)" } ?? ""
+        let week = match.1.map { " · 第\($0)周" } ?? ""
+        dateLine = "\(match.2)年\(month)月\(day)日\(weekday)\(week)"
+        timeLine = "\(match.6) – \(match.7)"
+    }
+}
+
 private struct ExamRow: View {
     let item: ExamItem
+    @Environment(\.campusTheme) private var theme
+    @ScaledMetric(relativeTo: .subheadline) private var iconWidth: CGFloat = 20
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline) {
-                Text(item.course)
-                    .font(.subheadline.weight(.medium))
-                Spacer()
-                if let countdown {
-                    Text(countdown)
-                        .font(.caption2.weight(.medium))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(tint.opacity(0.15), in: Capsule())
-                        .foregroundStyle(tint)
+        let time = ExamTimeDisplay(item.timeText)
+        VStack(alignment: .leading, spacing: 14) {
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                    title.fixedSize(horizontal: true, vertical: true)
+                    Spacer(minLength: 0)
+                    badge
+                }
+                VStack(alignment: .leading, spacing: 8) {
+                    title
+                    badge
                 }
             }
-
-            if !item.timeText.isEmpty {
-                Label(item.timeText, systemImage: "clock")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-
-            HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 9) {
+                if let date = time.dateLine {
+                    detail("calendar", date)
+                }
+                if !time.timeLine.isEmpty {
+                    detail("clock", time.timeLine, prominent: true)
+                }
                 if !item.place.isEmpty {
-                    Label(item.place, systemImage: "mappin.and.ellipse")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    detail("mappin.and.ellipse", item.place)
                 }
                 if !item.seat.isEmpty {
-                    Label("座位 \(item.seat)", systemImage: "chair")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    detail("chair", "座位 \(item.seat)")
+                }
+                if !item.teacher.isEmpty {
+                    detail("person", item.teacher)
                 }
             }
-
-            if !item.name.isEmpty || !item.teacher.isEmpty {
-                Text([item.name, item.teacher].filter { !$0.isEmpty }.joined(separator: " · "))
-                    .font(.caption2)
-                    .foregroundStyle(.tertiary)
-            }
         }
-        .padding(.vertical, 4)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+
+    private var title: some View {
+        Text(item.course)
+            .font(.title3.weight(.semibold))
+            .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var badge: some View {
+        if let countdown {
+            Text(countdown)
+                .font(.footnote.weight(.semibold))
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+                .foregroundStyle(tint)
+                .background(tint.opacity(0.12), in: Capsule())
+                .fixedSize()
+        }
+    }
+
+    private func detail(_ icon: String, _ value: String, prominent: Bool = false) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: icon)
+                .font(.subheadline.weight(.medium))
+                .foregroundStyle(theme.accent)
+                .frame(width: iconWidth)
+                .accessibilityHidden(true)
+            Text(value)
+                .font(prominent ? .body.weight(.semibold).monospacedDigit() : .subheadline)
+                .foregroundStyle(prominent ? Color.primary : Color.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
     }
 
     /// 距考试还有多久。`startAt == 0` 表示教务没给结构化时间，不显示。
@@ -199,7 +248,7 @@ private struct ExamRow: View {
         let interval = Date(timeIntervalSince1970: Double(item.startAt) / 1000)
             .timeIntervalSinceNow
         if interval <= 0 { return .secondary }
-        return interval < 86400 ? .orange : .blue
+        return theme.accent
     }
 }
 
