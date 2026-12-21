@@ -9,10 +9,11 @@ final class CampusWebListsTests: XCTestCase {
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         web.loadHTMLString("<html><body id='fixture'>\(html)</body></html>",
                            baseURL: URL(string: "https://example.org/"))
-        let deadline = ContinuousClock.now.advanced(by: .seconds(45))
+        // 冷启动模拟器时 WebKit 首次创建进程可能超过一分钟，只等待本地页面就绪。
+        let deadline = ContinuousClock.now.advanced(by: .seconds(150))
         while ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(100))
-            guard !web.isLoading else { continue }
+            if web.isLoading { continue }
             let ready = try await CampusWebLists.evaluate("String(document.body?.id)", on: web)
             if ready == "fixture" {
                 return try await CampusWebLists.evaluate(script, on: web)
