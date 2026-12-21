@@ -50,6 +50,21 @@ enum CampusWebLists {
         }
     }
 
+    static func evaluate(_ script: String, on web: WKWebView) async throws -> String {
+        try await withCheckedThrowingContinuation { continuation in
+            web.evaluateJavaScript(script, in: nil, in: .defaultClient) { result in
+                do {
+                    guard let text = try result.get() as? String else {
+                        throw ExpressFailure.message("网页没有返回可识别的内容")
+                    }
+                    continuation.resume(returning: text)
+                } catch {
+                    continuation.resume(throwing: error)
+                }
+            }
+        }
+    }
+
     private static func read(_ request: URLRequest, script: String, service: String,
                              config: WKWebViewConfiguration? = nil,
                              agent: String = "") async throws -> Data {
@@ -69,8 +84,7 @@ enum CampusWebLists {
                   !url.path.lowercased().contains("login") else {
                 throw ExpressFailure.message("请先登录\(service)并完成验证")
             }
-            let result = try await web.evaluateJavaScript(script, in: nil, in: .defaultClient)
-            guard let text = result as? String else { break }
+            let text = try await evaluate(script, on: web)
             if text == "login" { throw ExpressFailure.message("请登录\(service)或完成网页验证") }
             if text.hasPrefix("[") { return Data(text.utf8) }
             attempts += 1

@@ -13,11 +13,12 @@ final class CampusWebListsTests: XCTestCase {
         while ContinuousClock.now < deadline {
             try await Task.sleep(for: .milliseconds(100))
             guard !web.isLoading else { continue }
-            let ready = try await web.evaluateJavaScript("document.body?.id === 'fixture'", in: nil, in: .defaultClient)
-            if ready as? Bool == true { break }
+            let ready = try await CampusWebLists.evaluate("String(document.body?.id)", on: web)
+            if ready == "fixture" {
+                return try await CampusWebLists.evaluate(script, on: web)
+            }
         }
-        let value = try await web.evaluateJavaScript(script, in: nil, in: .defaultClient)
-        return try XCTUnwrap(value as? String)
+        throw ExpressFailure.message("合成页面加载超时")
     }
 
     @MainActor
