@@ -6,11 +6,17 @@ import WebKit
 final class CampusWebListsTests: XCTestCase {
     @MainActor
     private func parse(_ script: String, html: String) async throws -> String {
-        let web = WKWebView(frame: .zero)
-        let value = try await web.callAsyncJavaScript(
-            "const document = new DOMParser().parseFromString(html, 'text/html'); return " + script,
-            arguments: ["html": html], in: nil, in: .defaultClient
-        )
+        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        web.loadHTMLString("<html><body id='fixture'>\(html)</body></html>",
+                           baseURL: URL(string: "https://example.org/"))
+        let deadline = ContinuousClock.now.advanced(by: .seconds(45))
+        while ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(100))
+            guard !web.isLoading else { continue }
+            let ready = try await web.evaluateJavaScript("document.body?.id === 'fixture'", in: nil, in: .defaultClient)
+            if ready as? Bool == true { break }
+        }
+        let value = try await web.evaluateJavaScript(script, in: nil, in: .defaultClient)
         return try XCTUnwrap(value as? String)
     }
 
