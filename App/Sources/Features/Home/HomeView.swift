@@ -159,6 +159,7 @@ struct HomeView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(20)
             .campusCard()
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("home.power")
@@ -266,6 +267,7 @@ struct HomeView: View {
             .padding(.horizontal, 4)
             .frame(width: step - 10, height: step - 10)
             .campusCard(radius: 18)
+            .modifier(ShortcutWiggle(active: editing && !reduceMotion && drag?.id != id, seed: id))
             .contentShape(Rectangle())
             .onTapGesture { if !editing { selected = id } }
             .simultaneousGesture(reorder(id, origin, step, order))
@@ -293,7 +295,6 @@ struct HomeView: View {
                     .offset(x: 12, y: -12)
                 }
             }
-            .modifier(ShortcutWiggle(active: editing && !reduceMotion && drag?.id != id, seed: id))
         }
     }
 
@@ -381,10 +382,15 @@ private struct ShortcutWiggle: ViewModifier {
     let active: Bool
     let seed: Int
 
+    @State private var rocking = false
+
     func body(content: Content) -> some View {
-        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { tick in
-            let phase = tick.date.timeIntervalSinceReferenceDate * 32 + Double(seed) * 2.4
-            content.rotationEffect(.degrees(active ? sin(phase) * 1.35 : 0))
-        }
+        let direction = seed.isMultiple(of: 2) ? 1.0 : -1.0
+        let duration = 0.09 + Double(seed % 3) * 0.008
+        return content
+            .rotationEffect(.degrees(active ? direction * (rocking ? 1.35 : -1.35) : 0))
+            .animation(active ? .easeInOut(duration: duration).repeatForever(autoreverses: true) : nil,
+                       value: rocking)
+            .onChange(of: active, initial: true) { _, enabled in rocking = enabled }
     }
 }
