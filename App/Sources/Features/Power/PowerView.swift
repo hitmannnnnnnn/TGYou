@@ -6,6 +6,9 @@ import SwiftUI
 /// 层级 id 一律用服务端返回的 `value`，不用房间号文本 —— 上游实测，
 /// 手填房间号会命中另一个 MQTT 设备，读数恒为 0。
 struct PowerView: View {
+    @Environment(\.openURL) private var openURL
+    @State private var showInstructions = false
+    @State private var unavailable = false
     @State private var model = PowerModel()
     @State private var account: String = ""
     @State private var password: String = ""
@@ -28,7 +31,25 @@ struct PowerView: View {
         .campusPage()
         .navigationTitle("宿舍电费")
         .navigationBarTitleDisplayMode(.inline)
+        .alert("电费缴纳", isPresented: $showInstructions) {
+            Button("取消", role: .cancel) {}
+            Button("打开企业微信") {
+                openURL(URL(string: "wxwork://")!) { opened in
+                    if !opened { unavailable = true }
+                }
+            }
+        } message: {
+            Text("即将跳转到企业微信，请点击下方菜单“工作台”→“校园一卡通”→“电费缴纳”完成缴费。")
+        }
+        .alert("无法打开企业微信", isPresented: $unavailable) {
+            Button("知道了", role: .cancel) {}
+        } message: {
+            Text("请确认已安装企业微信，再从工作台进入校园一卡通。")
+        }
         .toolbar {
+            if !model.config.ready {
+                ToolbarItem(placement: .topBarLeading) { paymentButton }
+            }
             if !model.config.account.isEmpty {
                 ToolbarItem(placement: .topBarTrailing) {
                     Menu {
@@ -177,10 +198,18 @@ struct PowerView: View {
 
     // MARK: - 读数
 
+    private var paymentButton: some View {
+        Button("缴费") { showInstructions = true }
+            .font(.headline)
+            .buttonStyle(.bordered)
+            .buttonBorderShape(.capsule)
+            .accessibilityIdentifier("power.payment")
+    }
+
     private var meterView: some View {
         List {
             Section {
-                VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 12) {
                     HStack(alignment: .firstTextBaseline, spacing: 6) {
                         Text(model.config.battery)
                             .font(.system(size: 42, weight: .semibold, design: .rounded))
@@ -189,7 +218,10 @@ struct PowerView: View {
                             .font(.title3)
                             .foregroundStyle(.secondary)
                     }
-
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
+                    Spacer(minLength: 0)
+                    paymentButton.fixedSize()
                 }
                 .padding(.vertical, 8)
             } header: {

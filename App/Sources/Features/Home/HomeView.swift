@@ -20,13 +20,14 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("校园信息")
                         .font(.largeTitle.bold())
+                        .padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
                     agendaCard
                     powerCard
                     functionGrid
                 }
                 .padding(.horizontal, 16)
-                .padding(.top, 8)
+                .padding(.top, 24)
                 .padding(.bottom, 24)
             }
             .background { CampusBackdrop() }
@@ -152,6 +153,7 @@ struct HomeView: View {
             .campusCard()
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("home.power")
     }
 
     // MARK: - 功能格子
