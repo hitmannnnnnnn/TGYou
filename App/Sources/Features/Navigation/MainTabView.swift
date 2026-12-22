@@ -42,128 +42,97 @@ struct MainTabView: View {
     }
 }
 
-/// 发现页：已移植的直接进，没移植的标「待移植」，避免用户以为功能丢了。
 struct DiscoverView: View {
+    @Environment(\.campusTheme) private var theme
+
     var body: some View {
         NavigationStack {
-            List {
-                Section("学业") {
-                    NavigationLink {
-                        ScoreView()
-                    } label: {
-                        DiscoverRow(icon: "chart.bar.doc.horizontal", title: "成绩查询",
-                                    subtitle: "绩点、加权、及格率", ready: true)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 22) {
+                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
+                        shortcut("我的待办", "checklist") { StudyTodoView() }
+                        shortcut("扫一扫", "qrcode.viewfinder") { ScannerView() }
                     }
-                    NavigationLink {
-                        ExamView()
-                    } label: {
-                        DiscoverRow(icon: "calendar.badge.clock", title: "考试安排",
-                                    subtitle: "考场、座位、倒计时", ready: true)
+                    group("学业") {
+                        row("考试安排", "考场与倒计时", "calendar.badge.clock") { ExamView() }
+                        divider
+                        row("成绩查询", "均分与绩点", "chart.bar.doc.horizontal") { ScoreView() }
+                        divider
+                        row("学业统计", "课时与学分", "chart.pie") { StatsView() }
                     }
-                    NavigationLink {
-                        StatsView()
-                    } label: {
-                        DiscoverRow(icon: "chart.pie", title: "学业统计",
-                                    subtitle: "类型构成、学分、含金量", ready: true)
+                    group("学习工具") {
+                        row("学习通", "课程与通知", "graduationcap") { XuexitongView() }
+                        divider
+                        row("空闲教室", "按节次查找", "door.left.hand.open") { FreeClassroomView() }
+                        divider
+                        row("座位预约", "图书馆自习", "chair.lounge") { SeatListView() }
+                        divider
+                        row("考研院校库", "院校与专业", "books.vertical") { KaoyanView() }
                     }
-                    NavigationLink {
-                        XuexitongView()
-                    } label: {
-                        DiscoverRow(icon: "graduationcap", title: "学习通",
-                                    subtitle: "网页接入，登录状态由网站维护", ready: true)
-                    }
-                }
-                .listRowBackground(CampusRowBackground())
-
-                Section("校园生活") {
-                    NavigationLink {
-                        ExpressView()
-                    } label: {
-                        DiscoverRow(icon: "shippingbox", title: "快递取件",
-                                    subtitle: "身份码与包裹", ready: true)
-                    }
-                    NavigationLink {
-                        FriendsView()
-                    } label: {
-                        DiscoverRow(icon: "person.2", title: "好友课表",
-                                    subtitle: "用对方账号抓一份课表（需验证码）", ready: true)
-                    }
-                    NavigationLink {
-                        UJingView()
-                    } label: {
-                        DiscoverRow(icon: "washer", title: "U净",
-                                    subtitle: "洗衣、饮水、洗浴、吹风（未真机验证）", ready: true)
-                    }
-                    NavigationLink {
-                        FreeClassroomView()
-                    } label: {
-                        DiscoverRow(icon: "door.left.hand.open", title: "空闲教室",
-                                    subtitle: "选教学楼与周次，看每节是否被占用", ready: true)
-                    }
-                    NavigationLink {
-                        SeatListView()
-                    } label: {
-                        DiscoverRow(icon: "chair.lounge", title: "座位预约",
-                                    subtitle: "查看当天空闲区域（需学习通登录）", ready: true)
-                    }
-                    NavigationLink {
-                        PowerView()
-                    } label: {
-                        DiscoverRow(icon: "bolt", title: "宿舍电费",
-                                    subtitle: "剩余电量、每日用电", ready: true)
+                    group("校园生活") {
+                        row("宿舍电费", "用电趋势与缴费", "bolt") { PowerView() }
+                        divider
+                        row("U净", "洗衣、洗澡与饮水", "washer") { UJingView() }
+                        divider
+                        row("快递取件", "取件码与包裹", "shippingbox") { ExpressView() }
+                        divider
+                        row("好友课表", "查看好友日程", "person.2") { FriendsView() }
                     }
                 }
-                .listRowBackground(CampusRowBackground())
-
-                Section("学习") {
-                    NavigationLink {
-                        KaoyanView()
-                    } label: {
-                        DiscoverRow(icon: "books.vertical", title: "考研院校库",
-                                    subtitle: "院校、专业、招生计划", ready: true)
-                    }
-                    NavigationLink {
-                        ScannerView()
-                    } label: {
-                        DiscoverRow(icon: "qrcode.viewfinder", title: "扫一扫",
-                                    subtitle: "识别二维码 / 条形码", ready: true)
-                    }
-                }
-                .listRowBackground(CampusRowBackground())
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .padding(.bottom, 24)
             }
-            .campusPage()
+            .background { CampusBackdrop() }
             .navigationTitle("发现")
         }
     }
-}
 
-private struct DiscoverRow: View {
-    let icon: String
-    let title: String
-    let subtitle: String
-    let ready: Bool
+    private var divider: some View { Divider().padding(.leading, 48) }
 
-    var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: icon)
-                .font(.title2)
-                .campusIcon(size: 36)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            if !ready {
-                Text("待移植")
-                    .font(.caption2)
-                    .padding(.horizontal, 6)
-                    .padding(.vertical, 2)
-                    .background(.quaternary, in: Capsule())
-                    .foregroundStyle(.secondary)
-            }
+    private func group<Content: View>(_ title: String, @ViewBuilder rows: () -> Content) -> some View {
+        VStack(alignment: .leading, spacing: 10) {
+            Text(title).font(.headline).foregroundStyle(.secondary).padding(.leading, 6)
+                .accessibilityAddTraits(.isHeader)
+            VStack(spacing: 0) { rows() }.padding(.horizontal, 16).campusCard()
         }
+    }
+
+    private func shortcut<Destination: View>(_ title: String, _ icon: String,
+                                             @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink(destination: destination()) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.title2).foregroundStyle(theme.accent)
+                Text(title).font(.headline)
+            }
+            .frame(maxWidth: .infinity, minHeight: 74)
+            .campusCard(featured: true)
+            .contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+
+    private func row<Destination: View>(_ title: String, _ note: String, _ icon: String,
+                                       @ViewBuilder destination: () -> Destination) -> some View {
+        NavigationLink(destination: destination()) {
+            HStack(spacing: 12) {
+                Image(systemName: icon).font(.body.weight(.medium)).foregroundStyle(theme.accent)
+                    .frame(width: 36, height: 36)
+                    .background(theme.accent.opacity(0.11), in: RoundedRectangle(cornerRadius: 11))
+                ViewThatFits(in: .horizontal) {
+                    HStack {
+                        Text(title).font(.body.weight(.medium)).fixedSize()
+                        Spacer(minLength: 8)
+                        Text(note).font(.footnote).foregroundStyle(.secondary).fixedSize()
+                    }
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title).font(.body.weight(.medium))
+                        Text(note).font(.footnote).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity, alignment: .leading)
+                }
+                Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary)
+            }
+            .padding(.vertical, 12).contentShape(Rectangle())
+        }.buttonStyle(.plain)
     }
 }
 

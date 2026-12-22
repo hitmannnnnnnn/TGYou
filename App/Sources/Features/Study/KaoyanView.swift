@@ -28,9 +28,12 @@ struct KaoyanView: View {
             .padding(.top, 8)
 
             Toggle("只看双一流", isOn: $onlyDoubleFirst)
-                .font(.footnote)
+                .font(.subheadline.weight(.medium))
                 .padding(.horizontal, 16)
-                .padding(.vertical, 6)
+                .padding(.vertical, 10)
+                .campusCard(radius: 16)
+                .padding(.horizontal, 16)
+                .padding(.top, 12)
 
             if !loaded {
                 ProgressView("加载数据…")

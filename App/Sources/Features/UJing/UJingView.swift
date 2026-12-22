@@ -299,19 +299,20 @@ struct UJingView: View {
             else { destination = target }
         } label: {
             Color.clear
-                .frame(height: 112)
+                .frame(height: 106)
                 .overlay {
                     VStack(spacing: 10) {
                         Image(systemName: icon)
                             .font(.system(size: 30))
                             .campusIcon(size: 40)
+                            .opacity(target == .dryer ? 0.45 : 1)
                         Text(title)
                             .font(.headline)
                             .foregroundStyle(.primary)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 }
-                .campusCard(radius: 16)
+                .campusCard(radius: 20)
                 .contentShape(RoundedRectangle(cornerRadius: 16))
         }
         .buttonStyle(.plain)

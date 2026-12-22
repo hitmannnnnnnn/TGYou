@@ -23,7 +23,7 @@ struct FriendsView: View {
                     ContentUnavailableView(
                         "还没有好友",
                         systemImage: "person.2",
-                        description: Text("点右上角加号，用对方的教务账号抓一份课表")
+                        description: Text("轻点右上角的加号添加好友课表")
                     )
                 }
                 .listRowBackground(CampusRowBackground())
@@ -90,26 +90,20 @@ struct FriendsView: View {
     }
 
     private func friendRow(_ friend: Friend) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            HStack(spacing: 6) {
-                Text(friend.nickname.isEmpty ? friend.account : friend.nickname)
-                    .font(.subheadline.weight(.medium))
-                Spacer()
-                if friend.hasSchedule {
-                    Text("\(friend.courses.count) 节")
-                        .font(.caption2)
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("未抓取")
-                        .font(.caption2)
-                        .foregroundStyle(.orange)
-                }
+        HStack(spacing: 12) {
+            Image(systemName: "person.fill").campusIcon(size: 40)
+                .background(Color.accentColor.opacity(0.1), in: Circle())
+            VStack(alignment: .leading, spacing: 4) {
+                Text(friend.nickname.isEmpty ? friend.account : friend.nickname).font(.headline)
+                if !friend.nickname.isEmpty { Text(friend.account).font(.caption).foregroundStyle(.secondary) }
             }
-            Text(friend.account)
-                .font(.caption2)
-                .foregroundStyle(.secondary)
+            Spacer()
+            Text(friend.hasSchedule ? "\(friend.courses.count) 节" : "待同步")
+                .font(.caption.weight(.medium)).foregroundStyle(Color.accentColor)
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(Color.accentColor.opacity(0.1), in: Capsule())
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 5)
     }
 }
 

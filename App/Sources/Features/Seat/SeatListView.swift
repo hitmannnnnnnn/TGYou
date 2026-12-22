@@ -148,7 +148,8 @@ struct SeatListView: View {
                 Text(parts.floor ?? "")
                     .font(.title3.bold().monospacedDigit())
                     .foregroundStyle(Color.campusViolet)
-                    .frame(width: floorWidth)
+                    .frame(width: floorWidth, height: 40)
+                    .background(Color.campusViolet.opacity(0.10), in: RoundedRectangle(cornerRadius: 11))
                     .lineLimit(1)
                     .minimumScaleFactor(0.75)
                 VStack(alignment: .leading, spacing: 4) {
@@ -165,7 +166,7 @@ struct SeatListView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .padding(.vertical, 3)
+            .padding(.vertical, 6)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

@@ -51,10 +51,12 @@ struct StatsView: View {
                 )
             } else {
                 Section("总览") {
-                    LabeledContent("总课时", value: "\(portrait.totalLessons) 节")
-                    LabeledContent("总学分", value: format(portrait.totalCredits, 1))
-                    LabeledContent("学分含金量", value: format(portrait.creditsGold, 1))
-                    Text("含金量 = 总节数 ÷ 总学分，越高说明这门课越占时间")
+                    HStack(spacing: 8) {
+                        metric("总课时", "\(portrait.totalLessons) 节")
+                        metric("总学分", format(portrait.totalCredits, 1))
+                        metric("每学分课时", format(portrait.creditsGold, 1))
+                    }
+                    Text("每学分课时 = 总课时 ÷ 总学分")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }
@@ -203,6 +205,17 @@ struct StatsView: View {
 
     private func weekdayName(_ day: Int) -> String {
         WeekdayIndex.shortName(day)
+    }
+
+    private func metric(_ name: String, _ value: String) -> some View {
+        VStack(spacing: 6) {
+            Text(value).font(.headline.monospacedDigit()).foregroundStyle(Color.accentColor)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Text(name).font(.caption).foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
     }
 
     private var proportionBar: some View {

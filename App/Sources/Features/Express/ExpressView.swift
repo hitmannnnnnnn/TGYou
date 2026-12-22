@@ -187,13 +187,13 @@ struct ExpressView: View {
                 if state.sfNeedsLogin {
                     Section { Text("顺丰登录已失效，请重新登录").foregroundStyle(.secondary) }
                 } else {
-                    Section("身份码") {
+                    Section("身份码 · 点击放大") {
                         if ExpressRefreshPolicy.isFresh(state.identityAt, now: now), !state.identity.isEmpty {
                             Button { enlarged = true } label: {
                                 ExpressBarcodeView(code: state.identity, large: false).equatable()
                             }.buttonStyle(.plain).accessibilityHint("点击横屏放大")
                             if let at = state.identityAt {
-                                Text("更新于 \(at.formatted(date: .omitted, time: .standard))").font(.caption).foregroundStyle(.secondary)
+                                Label("更新于 \(at.formatted(date: .omitted, time: .standard))", systemImage: "clock").font(.caption.monospacedDigit()).foregroundStyle(.secondary)
                             }
                         } else if !state.identityError.isEmpty { Text(state.identityError).foregroundStyle(.red) }
                         else if state.busy { ProgressView("正在查询") }
@@ -208,7 +208,7 @@ struct ExpressView: View {
                                 Link("打开菜鸟校园查件", destination: URL(string: "https://pages-fast.m.taobao.com/wow/z/uniapp/1011717/last-mile-fe/end-collect-platform/school")!)
                             }
                         } else if let parcels = state.parcels {
-                            if parcels.isEmpty { Text("平台返回暂无包裹") }
+                            if parcels.isEmpty { Label("暂无待取包裹", systemImage: "shippingbox").foregroundStyle(.secondary) }
                             ForEach(parcels) { item in
                                 if ExpressWaybill.normalized(item.number) != nil {
                                     NavigationLink {

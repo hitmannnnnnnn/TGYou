@@ -170,7 +170,8 @@ private struct ExamRow: View {
                     badge
                 }
             }
-            VStack(alignment: .leading, spacing: 9) {
+            Divider()
+            VStack(alignment: .leading, spacing: 11) {
                 if let date = time.dateLine {
                     detail("calendar", date)
                 }
@@ -218,7 +219,7 @@ private struct ExamRow: View {
                 .frame(width: iconWidth)
                 .accessibilityHidden(true)
             Text(value)
-                .font(prominent ? .body.weight(.semibold).monospacedDigit() : .subheadline)
+                .font(prominent ? .title3.weight(.semibold).monospacedDigit() : .subheadline)
                 .foregroundStyle(prominent ? Color.primary : Color.secondary)
                 .fixedSize(horizontal: false, vertical: true)
         }

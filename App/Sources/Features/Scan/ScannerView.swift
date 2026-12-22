@@ -76,8 +76,17 @@ struct ScannerView: View {
             } else if isSupported {
                 DataScannerRepresentable(onScan: handleScan)
                     .ignoresSafeArea(edges: .bottom)
+                    .overlay {
+                        Image(systemName: "viewfinder")
+                            .resizable().scaledToFit()
+                            .fontWeight(.ultraLight)
+                            .foregroundStyle(.white.opacity(0.85))
+                            .shadow(radius: 4)
+                            .frame(maxWidth: 255, maxHeight: 255)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
                     .overlay(alignment: .bottom) {
-                        Text("把二维码放进取景框")
+                        Text("对准二维码或条形码")
                             .font(.footnote)
                             .padding(.horizontal, 12)
                             .padding(.vertical, 8)

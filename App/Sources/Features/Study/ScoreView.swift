@@ -93,7 +93,7 @@ struct ScoreView: View {
             }
         }
         .campusPage()
-        .navigationTitle("成绩")
+        .navigationTitle("成绩查询")
         .navigationBarTitleDisplayMode(.inline)
         .task { load() }
         .onChange(of: model.sessionRevision) { _, _ in load() }
@@ -159,16 +159,18 @@ private struct StatsGrid: View {
     }
 
     private func cell(_ value: String, _ label: String) -> some View {
-        VStack(spacing: 2) {
+        VStack(spacing: 5) {
             Text(value)
                 .font(.headline.monospacedDigit())
+                .foregroundStyle(Color.accentColor)
+                .lineLimit(1).minimumScaleFactor(0.72)
             Text(label)
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 8)
-        .background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+        .background(Color.accentColor.opacity(0.08), in: RoundedRectangle(cornerRadius: 13))
     }
 
     private func format(_ value: Double, _ digits: Int) -> String {

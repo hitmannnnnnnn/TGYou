@@ -374,7 +374,7 @@ struct FreeClassroomView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(alignment: .firstTextBaseline, spacing: 6) {
                 Text(row.number.isEmpty || row.number == row.room ? row.room : "\(row.number) \(row.room)")
-                    .font(.system(size: 15, weight: .semibold, design: .monospaced))
+                    .font(.headline.monospacedDigit())
                 if row.capacity > 0 {
                     Text("\(row.capacity) 座")
                         .font(.caption2)
@@ -387,7 +387,7 @@ struct FreeClassroomView: View {
                     let free = row.isFree(period)
                     Text("\(period)")
                         .font(.system(size: 11, weight: free ? .semibold : .regular))
-                        .frame(maxWidth: .infinity, minHeight: 24)
+                        .frame(maxWidth: .infinity, minHeight: 29)
                         .background(
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(free ? Color.accentColor.opacity(0.22) : Color.clear)
@@ -397,12 +397,12 @@ struct FreeClassroomView: View {
                                 .strokeBorder(free ? Color.accentColor : Color.secondary.opacity(0.25),
                                               lineWidth: free ? 0 : 0.8)
                         )
-                        .foregroundStyle(free ? Color.accentColor : Color.secondary.opacity(0.35))
+                        .foregroundStyle(free ? Color.accentColor : Color.secondary.opacity(0.7))
                         .accessibilityLabel("第\(period)节，\(free ? "空闲" : (day == .custom && !availablePeriods.contains(period) ? "未查询" : "未列为空闲"))")
                 }
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 6)
     }
 
     // MARK: - 数据
