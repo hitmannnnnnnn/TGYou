@@ -134,10 +134,10 @@ struct HomeView: View {
 
     // MARK: - 电费
 
+    private static let powerDestination = 9
+
     private var powerCard: some View {
-        NavigationLink {
-            PowerView()
-        } label: {
+        Button { selected = Self.powerDestination } label: {
             HStack(spacing: 10) {
                 Image(systemName: "bolt.fill")
                     .font(.largeTitle)
@@ -203,6 +203,7 @@ struct HomeView: View {
         case 6: ExamView()
         case 7: ScoreView()
         case 8: StudyTodoView()
+        case Self.powerDestination: PowerView()
         default: EmptyView()
         }
     }
