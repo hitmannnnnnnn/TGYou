@@ -26,7 +26,7 @@ final class CampusWebListsTests: XCTestCase {
     func testTodoFiltersAndLinks() async throws {
         let html = """
         <ul>
-        <li onclick="goTask()" data="?courseId=1&amp;clazzId=2&amp;taskrefId=3&amp;cpi=4&amp;enc_task=test%2Bx"><p>合成练习</p>《课程》未提交 剩余 2 天 3 小时</li>
+        <li onclick="goTask()" data="?courseId=1&amp;clazzId=2&amp;taskrefId=3&amp;noticeId=123&amp;cpi=4&amp;enc_task=test%2Bx"><p>合成练习</p>《课程》未提交 剩余 2 天 3 小时</li>
         <li onclick="goTask()"><p>已交练习</p>已提交</li>
         <li onclick="goTask()"><p>过期练习</p>未完成 已截止</li>
         <li onclick="goTask()"><a href="https://mooc1.chaoxing.com/work/task?workId=8"><p>今日练习</p></a>未交 剩余 35 分钟</li>
@@ -54,6 +54,17 @@ final class CampusWebListsTests: XCTestCase {
         XCTAssertEqual(list.first?.request?.url?.absoluteString, "https://mooc1.chaoxing.com/work/task?workId=8")
         let invalid = StudyTodo(id: "0", title: "合成", course: "", remaining: "", detail: "https://other.example/work/task?id=3")
         XCTAssertNil(invalid.request)
+        XCTAssertNil(invalid.appLink)
+        XCTAssertNil(item.appLink)
+        XCTAssertEqual(item.noticeLink?.absoluteString, "chaoxingshareback://noticeId=123&sharebacktype=4")
+        XCTAssertNil(list.first?.noticeLink)
+        var bad = item
+        bad.noticeID = "123&other=1"
+        XCTAssertNil(bad.noticeLink)
+        XCTAssertEqual(list.first?.appLink, list.first?.request?.url)
+        let mismatch = StudyTodo(id: item.id, title: "合成", course: "", remaining: "",
+                                 detail: "https://mooc1.chaoxing.com/work/task?workId=3&classId=9")
+        XCTAssertNil(mismatch.appLink)
     }
 
     @MainActor
