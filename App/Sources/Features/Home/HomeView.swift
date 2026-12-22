@@ -170,6 +170,9 @@ struct HomeView: View {
     @AppStorage("campus.grid.order.v1") private var savedOrder = ""
     @State private var selected: Int?
     @State private var editing = false
+    @State private var wiggleAngle = 0.0
+    @Environment(\.scenePhase) private var scenePhase
+    private var animatingGrid: Bool { editing && !reduceMotion && scenePhase == .active }
     @AppStorage("campus.grid.hidden.v1") private var hidden = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var drag: GridDrag?
@@ -236,6 +239,19 @@ struct HomeView: View {
             if id != nil { editing = true }
         }
         .sensoryFeedback(.impact(weight: .medium), trigger: editing) { _, new in new }
+        .task(id: animatingGrid) {
+            wiggleAngle = 0
+            guard animatingGrid else { return }
+            let start = ProcessInfo.processInfo.systemUptime
+            while !Task.isCancelled && animatingGrid {
+                let elapsed = ProcessInfo.processInfo.systemUptime - start
+                wiggleAngle = 1.2 * sin(elapsed * 8 * .pi)
+                do { try await Task.sleep(for: .milliseconds(25)) } catch { return }
+            }
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { editing = false }
+        }
         .onDisappear { editing = false }
     }
 
@@ -268,7 +284,8 @@ struct HomeView: View {
             .padding(.horizontal, 4)
             .frame(width: step - 10, height: step - 10)
             .campusCard(radius: 18)
-            .modifier(ShortcutWiggle(active: editing && !reduceMotion && drag?.id != id, seed: id))
+            .rotationEffect(.degrees(animatingGrid && drag?.id != id ? wiggleAngle : 0))
+            .animation(nil, value: animatingGrid)
             .contentShape(Rectangle())
             .onTapGesture { if !editing { selected = id } }
             .simultaneousGesture(reorder(id, origin, step, order))
@@ -376,22 +393,5 @@ enum CampusGrid {
         let x = min(2, max(0, col + delta.width / step))
         let y = min(2, max(0, row + delta.height / step))
         return (CGSize(width: (x-col)*step, height: (y-row)*step), Int(y.rounded())*3 + Int(x.rounded()))
-    }
-}
-
-private struct ShortcutWiggle: ViewModifier {
-    let active: Bool
-    let seed: Int
-
-    @State private var rocking = false
-
-    func body(content: Content) -> some View {
-        let direction = seed.isMultiple(of: 2) ? 1.0 : -1.0
-        let duration = 0.09 + Double(seed % 3) * 0.008
-        return content
-            .rotationEffect(.degrees(active ? direction * (rocking ? 1.35 : -1.35) : 0))
-            .animation(active ? .easeInOut(duration: duration).repeatForever(autoreverses: true) : nil,
-                       value: rocking)
-            .onChange(of: active, initial: true) { _, enabled in rocking = enabled }
     }
 }

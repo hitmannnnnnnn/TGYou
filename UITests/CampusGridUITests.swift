@@ -33,6 +33,8 @@ final class CampusGridUITests: XCTestCase {
         let done = app.buttons["campus.done"]
         XCTAssertTrue(done.waitForExistence(timeout: 5))
         done.tap()
+        XCTAssertFalse(done.exists)
+        XCTAssertFalse(app.buttons["campus.remove.3"].exists)
         XCTAssertEqual(friends.frame.midX, target.midX, accuracy: 3)
         XCTAssertEqual(friends.frame.midY, target.midY, accuracy: 3)
         friends.tap()
