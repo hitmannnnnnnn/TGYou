@@ -41,7 +41,7 @@ final class ScoreRepository {
     func fetchScores() -> Result<ScoresPage, ScoreError> {
         do {
             try bridge.start()
-            let raw = try bridge.call("urp_bridge", "fetch_scores", [.string("")])
+            let raw = try bridge.ownerCall("fetch_scores")
             return .success(Self.parseScores(raw))
         } catch {
             return Self.mapError(error) { ScoresPage(items: [], note: $0, needsLogin: true) }
@@ -51,7 +51,7 @@ final class ScoreRepository {
     func fetchExams() -> Result<ExamsPage, ScoreError> {
         do {
             try bridge.start()
-            let raw = try bridge.call("urp_bridge", "fetch_exams", [.string("")])
+            let raw = try bridge.ownerCall("fetch_exams")
             let page = Self.parseExams(raw)
             if page.items.isEmpty && !page.note.isEmpty {
                 return .failure(.failed(page.note))

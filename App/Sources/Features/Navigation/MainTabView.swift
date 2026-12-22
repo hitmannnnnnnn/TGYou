@@ -32,6 +32,15 @@ struct MainTabView: View {
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
                 .tag(4)
         }
+        .task(id: launchComplete && scenePhase == .active && model.isLoggedIn) {
+            guard launchComplete, scenePhase == .active, model.isLoggedIn else { return }
+            // 让首次渲染和用户主动查询优先。进入后台时 SwiftUI 取消此任务。
+            do { try await Task.sleep(for: .seconds(5)) } catch { return }
+            while !Task.isCancelled {
+                await model.refreshSessionIfDue()
+                do { try await Task.sleep(for: .seconds(60)) } catch { return }
+            }
+        }
         .task(id: launchComplete && scenePhase == .active) {
             guard launchComplete, scenePhase == .active else { return }
             while !Task.isCancelled {

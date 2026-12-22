@@ -393,6 +393,7 @@ final class AppModel {
             self.settings = settingsStore.current
             self.week = EffectiveCourses.currentWeek(self.settings)
             self.phase = .idle
+            nextSessionCheck = Date().addingTimeInterval(300)
             self.sessionRevision += 1
             refreshWidgetSnapshot()
             Task { await self.rescheduleReminders() }
@@ -493,7 +494,26 @@ final class AppModel {
         )
     }
 
+    private var nextSessionCheck = Date.distantPast
+
+    func refreshSessionIfDue() async {
+        guard isLoggedIn, !isSyncing, !isCaptchaPresented, pendingLogin == nil,
+              Date() >= nextSessionCheck, !Task.isCancelled else { return }
+        nextSessionCheck = Date().addingTimeInterval(300)
+        let current = settings
+        await Task.detached(priority: .utility) {
+            // 仅检查已有会话，不在后台自动登录或打断用户。
+            _ = try? PyBridge.shared.ownerCall("heartbeat", settings: current)
+        }.value
+    }
+
     func signOut() {
+        let previous = settings
+        nextSessionCheck = .distantPast
+        cancelCaptcha()
+        DispatchQueue.global(qos: .userInitiated).async {
+            _ = try? PyBridge.shared.ownerCall("logout", settings: previous)
+        }
         RetiredPowerPaymentCleanup.clear()
         settingsStore.update { settings in
             settings.account = ""

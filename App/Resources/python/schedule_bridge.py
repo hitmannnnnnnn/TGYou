@@ -19,6 +19,9 @@
 """
 
 import json
+import hashlib
+import os
+from contextlib import contextmanager
 import time
 
 import urp_bridge
@@ -96,3 +99,99 @@ def urp_reset(base_url: str = ""):
 def urp_diagnose(account: str, password: str, base_url: str, captcha: str) -> str:
     """字段名核对用：返回原始课表 JSON 片段。"""
     return urp_bridge.diagnose(account, password, base_url, captcha)
+
+# PyBridge 在同一串行队列内完成整次调用。验证码和好友登录只在各自的临时空间存在。
+_pending = {"owner": {}, "friend": {}}
+_owner = {}
+_owner_key = None
+
+
+@contextmanager
+def _scope(sessions, directory=None):
+    old = urp_bridge._SESSIONS, urp_bridge._COOKIE_DIR
+    try:
+        urp_bridge._SESSIONS = sessions
+        urp_bridge._COOKIE_DIR = None
+        if directory:
+            urp_bridge.configure(directory)
+        yield
+    finally:
+        urp_bridge._SESSIONS, urp_bridge._COOKIE_DIR = old
+
+
+def captcha_bytes(role, base):
+    with _scope(_pending[role]):
+        return urp_captcha(base)
+
+
+def reset_captcha_json(role, base):
+    with _scope(_pending[role]):
+        urp_reset(base)
+    return "{}"
+
+
+def friend_schedule_json(account, password, year, term, want_start, base, captcha):
+    with _scope(_pending["friend"]):
+        try:
+            return fetch_schedule(account, password, year, term, want_start, base, captcha)
+        finally:
+            _pending["friend"].clear()
+
+
+def owner_json(root, account, base_url, operation, *args):
+    """每次调用绑定本人、学校及私有目录。绝不读取旧版未区分账号的文件。"""
+    global _owner_key
+    base = urp_bridge._norm_base(base_url)
+    account = account.strip()
+    if not account:
+        raise RuntimeError("NEED_CAPTCHA")
+    key = hashlib.sha256((base + "\0" + account).encode()).hexdigest()
+    directory = os.path.join(root, key) if root else None
+    if operation == "logout":
+        _pending["owner"].clear()
+        if key == _owner_key:
+            _owner.clear()
+            _owner_key = None
+        with _scope({}, directory):
+            urp_bridge.discard_cookies(base)
+        return "{}"
+
+    if operation == "schedule":
+        password, year, term, want_start, captcha = args
+        if captcha:
+            # 只有取到本账号的课表后才替换现有会话。错误验证码不会破坏旧登录。
+            pending = _pending["owner"]
+            with _scope(pending):
+                try:
+                    result = fetch_schedule(account, password, year, term, want_start, base, captcha)
+                    entry = pending[base]
+                finally:
+                    pending.clear()
+            _owner.clear()
+            _owner[base] = entry
+            _owner_key = key
+            with _scope(_owner, directory):
+                urp_bridge._save_cookies(entry["session"], base)
+            return result
+
+    if _owner_key != key:
+        _owner.clear()
+        _owner_key = key
+    with _scope(_owner, directory):
+        try:
+            if operation == "schedule":
+                result = urp_bridge.schedule_from_session(account, year, term, want_start, base)
+            elif operation == "heartbeat":
+                return json.dumps(urp_bridge.heartbeat(base))
+            elif operation in ("fetch_scores", "fetch_exams", "fetch_free_classroom_json", "classroom_buildings"):
+                result = getattr(urp_bridge, operation)(base, *args)
+            else:
+                raise ValueError("未知教务操作")
+        except RuntimeError as exc:
+            if str(exc) == "NEED_CAPTCHA":
+                _owner.pop(base, None)
+                urp_bridge.discard_cookies(base)
+            raise
+        if base in _owner and operation == "schedule":
+            urp_bridge._save_cookies(_owner[base]["session"], base)
+        return result

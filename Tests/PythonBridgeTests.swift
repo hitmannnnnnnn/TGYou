@@ -22,6 +22,23 @@ final class PythonBridgeTests: XCTestCase {
         XCTAssertEqual(backend, "urp", "backend_of(\"\") 应识别为 urp")
     }
 
+    /// 合成账号，无会话不允许联网。覆盖真机同一套 Swift → CPython 参数传递。
+    func testOwnerSessionWithoutCookies() throws {
+        var settings = AppSettings()
+        settings.account = "synthetic-session"
+        settings.baseUrl = "https://example.invalid"
+        let bridge = PyBridge.shared
+        _ = try bridge.ownerCall("logout", settings: settings)
+        let state = try bridge.ownerCall("heartbeat", settings: settings)
+        let json = try JSONSerialization.jsonObject(with: Data(state.utf8)) as? [String: Any]
+        XCTAssertEqual(json?["alive"] as? Bool, false)
+        XCTAssertThrowsError(try bridge.ownerCall("schedule", settings: settings, args: [
+            .string("synthetic"), .int(2026), .int(1), .bool(false), .string("")
+        ])) { error in
+            XCTAssertTrue(error.localizedDescription.contains("NEED_CAPTCHA"))
+        }
+    }
+
     func testCallWithTypedArguments() throws {
         // 带 int / bool 参数，验证 C 层的类型前缀解析
         let text = try PyBridge.shared.call(

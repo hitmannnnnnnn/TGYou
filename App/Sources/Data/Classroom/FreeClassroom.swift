@@ -218,11 +218,11 @@ final class FreeClassroomRepository {
                page: Int = 1, localFilter: Bool = false, periods: String = "", term: String = "", fullDay: Bool = false) throws -> FreeClassroom.Page {
         try bridge.start()
         let args: [ScheduleRepository.PythonArgument] = [
-            .string(""), .string(building), .string(date), .int(period), .int(week), .int(page), .bool(localFilter), .string(periods), .string(term), .bool(fullDay)
+            .string(building), .string(date), .int(period), .int(week), .int(page), .bool(localFilter), .string(periods), .string(term), .bool(fullDay)
         ]
         let raw: String
         do {
-            raw = try bridge.call("urp_bridge", "fetch_free_classroom_json", args)
+            raw = try bridge.ownerCall("fetch_free_classroom_json", args: args)
         } catch {
             throw Self.failure(error)
         }
@@ -234,7 +234,7 @@ final class FreeClassroomRepository {
         try bridge.start()
         let raw: String
         do {
-            raw = try bridge.call("urp_bridge", "classroom_buildings", [.string("")])
+            raw = try bridge.ownerCall("classroom_buildings")
         } catch {
             throw Self.failure(error)
         }

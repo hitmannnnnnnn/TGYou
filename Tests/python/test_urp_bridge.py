@@ -1116,4 +1116,102 @@ for responses, message in [
         assert message in str(exc)
     else:
         raise AssertionError("考试获取失败不能显示为暂无考试")
+
+# 合成教务会话：只在临时目录读写，所有请求在 Session 层替换。
+import importlib
+import tempfile
+from pathlib import Path
+from http.cookiejar import Cookie
+from unittest.mock import patch
+importlib.reload(urp_bridge)
+importlib.reload(schedule_bridge)
+
+
+def check_owner_sessions(root):
+    base = "https://example.edu"
+    owner = (root, "student-a", base)
+    schedule = ("schedule", "synthetic", 2026, 1, False)
+    call = schedule_bridge.owner_json
+
+    def needs_login(*args):
+        try:
+            call(*args)
+        except RuntimeError as exc:
+            assert str(exc) == "NEED_CAPTCHA", exc
+        else:
+            raise AssertionError("不应使用其他人的会话")
+
+    def fake_login(url, account, password, code):
+        if code != "ok":
+            raise RuntimeError("合成验证码错误")
+        session = urp_bridge._new_session()
+        session.cookies.set_cookie(Cookie(0, "JSESSIONID", account, None, False, "example.edu",
+            False, False, "/", True, True, None, True, None, None, {}))
+        urp_bridge._SESSIONS[url] = {"session": session, "token": ""}
+        urp_bridge._save_cookies(session, url)
+        return "OK"
+
+    calls = []
+
+    def response(session, url, **options):
+        assert url == base + urp_bridge.SCHEDULE_PATH
+        name = next(c.value for c in session.cookies if c.name == "JSESSIONID")
+        calls.append((name, options["timeout"]))
+        return requests.Response(200, {}, b'{"allUnits":2}')
+
+    with patch.object(urp_bridge, "login", side_effect=fake_login), \
+            patch.object(requests.Session, "get", response):
+        needs_login(*owner, *schedule, "")
+        call(*owner, *schedule, "ok")
+        assert calls == [("student-a", 30)]
+        files = list(Path(root).rglob("*.lwp"))
+        assert len(files) == 1
+        saved = files[0].read_bytes()
+        schedule_bridge._owner.clear()  # 模拟进程重启
+        call(*owner, *schedule, "")
+        assert calls[-1][0] == "student-a"
+        assert json.loads(call(*owner, "heartbeat"))["alive"]
+        assert calls[-1] == ("student-a", 4)
+        schedule_bridge.friend_schedule_json("friend", "synthetic", 2026, 1, False, base, "ok")
+        assert calls[-1][0] == "friend"
+        assert not schedule_bridge._pending["friend"]
+        assert files[0].read_bytes() == saved
+        schedule_bridge.reset_captcha_json("owner", base)
+        try:
+            call(*owner, *schedule, "bad")
+        except RuntimeError as exc:
+            assert "验证码错误" in str(exc)
+        else:
+            raise AssertionError("错误的验证码不能登录")
+        call(*owner, *schedule, "")
+        assert calls[-1][0] == "student-a"
+        needs_login(root, "student-b", base, *schedule, "")
+        needs_login(root, "student-a", "https://other.example.edu", *schedule, "")
+        call(*owner, *schedule, "")
+        for bad in (TimeoutError(), requests.Response(503, {}, b""),
+                    requests.Response(200, {}, b""), requests.Response(302, {"Location": "/maintenance"}, b"")):
+            with patch.object(requests.Session, "get", side_effect=[bad]):
+                try:
+                    call(*owner, *schedule, "")
+                except (OSError, RuntimeError) as exc:
+                    assert "NEED_CAPTCHA" not in str(exc)
+                else:
+                    raise AssertionError("异常响应未报告")
+            assert files[0].exists()
+            call(*owner, *schedule, "")
+        assert not urp_bridge._looks_like_login("")
+        for denied in (requests.Response(302, {"Location": "/login"}, b""),
+                       requests.Response(401, {}, b""), requests.Response(200, {}, b'<input name="j_captcha">')):
+            with patch.object(requests.Session, "get", return_value=denied):
+                needs_login(*owner, *schedule, "")
+            assert not files[0].exists()
+            call(*owner, *schedule, "ok")
+        call(*owner, "logout")
+        assert not files[0].exists()
+        needs_login(*owner, *schedule, "")
+
+
+with tempfile.TemporaryDirectory() as session_root:
+    check_owner_sessions(session_root)
+print("OWNER SESSION CHECKS PASSED")
 print("ALL PYTHON CHECKS PASSED")

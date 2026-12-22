@@ -8,10 +8,7 @@ import Foundation
 /// **URP 需要图形验证码**：第一次调用会因为没带验证码抛 `NEED_CAPTCHA`，
 /// 调用方要先 `fetchCaptcha` 取图给用户输入，再用 `captcha` 重试。
 ///
-/// ⚠️ 会话是按「教务地址」共用的（Python 侧 `_SESSIONS[base]`），
-/// 所以用对方账号登录会顶掉本机自己的会话。这里用完立刻 `reset_session`，
-/// 不留对方的登录态在内存里；代价是下次同步自己课表要重新输验证码。
-enum FriendFetcher {
+/// 好友使用独立的临时会话，查询结束即清除。\nenum FriendFetcher {
 
     enum FetchError: LocalizedError, Equatable {
         case needsCaptcha
@@ -39,22 +36,10 @@ enum FriendFetcher {
         bridge: PyBridge = .shared,
         now: Date = Date()
     ) throws -> Friend {
-        // 会话目录必须显式注入：urp_bridge 的 cookie 位置是模块级状态，
-        // 不配置就会沿用上一次调用留下的值。
-        _ = try? bridge.call("urp_bridge", "configure", [
-            .string(AppPaths.ensure(AppPaths.pythonCookies).path),
-        ])
-
-        defer {
-            // 别把「对方的登录态」留在内存里：下一个人（或我自己）接着用时
-            // 会莫名其妙拿到上一个账号的会话。
-            _ = try? bridge.call("schedule_bridge", "urp_reset", [.string(baseUrl)])
-        }
-
         let raw: String
         do {
             // year / term 传 0：让教务自己决定当前学期；want_term_start=false
-            raw = try bridge.call("schedule_bridge", "fetch_schedule", [
+            raw = try bridge.call("schedule_bridge", "friend_schedule_json", [
                 .string(account), .string(password), .int(0), .int(0),
                 .bool(false), .string(baseUrl), .string(captcha),
             ])
@@ -109,15 +94,10 @@ enum FriendFetcher {
 
     /// 取一张对方学校的登录验证码（JPEG 字节）。失败返回 nil。
     ///
-    /// 用的就是本机自己的取图接口 —— 同一个教务地址、同一套会话，
-    /// 所以拿到的是「当前这次登录」的验证码。
     static func fetchCaptcha(baseUrl: String, bridge: PyBridge = .shared) -> Data? {
         do {
             try bridge.start()
-            _ = try? bridge.call("urp_bridge", "configure", [
-                .string(AppPaths.ensure(AppPaths.pythonCookies).path),
-            ])
-            return try bridge.callBytes("schedule_bridge", "urp_captcha", [.string(baseUrl)])
+            return try bridge.callBytes("schedule_bridge", "captcha_bytes", [.string("friend"), .string(baseUrl)])
         } catch {
             return nil
         }
@@ -125,7 +105,7 @@ enum FriendFetcher {
 
     /// 「换一张」：重置会话，避免验证码与会话错配。
     static func resetCaptcha(baseUrl: String, bridge: PyBridge = .shared) {
-        _ = try? bridge.call("schedule_bridge", "urp_reset", [.string(baseUrl)])
+        _ = try? bridge.call("schedule_bridge", "reset_captcha_json", [.string("friend"), .string(baseUrl)])
     }
 
     // MARK: - 解析（internal 供测试）

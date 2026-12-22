@@ -3,7 +3,7 @@ import Foundation
 /// 课表仓库：通过 PyBridge 调用 Python 完成「登录 → 拉取课表」，解析后写入本地缓存。
 ///
 /// 当前适配 URP 教务系统（urpSoft），登录需要图形验证码：
-/// 首次调用会以 `needsCaptcha` 结束，由 UI 取图、用户输入后再带 captcha 重试。
+/// 没有可用会话时会以 `needsCaptcha` 结束，由 UI 取图、用户输入后再带 captcha 重试。
 ///
 /// - Note: 所有方法都是同步阻塞的（PyBridge 内部串行队列 + 网络），
 ///   调用方负责放到后台线程，例如 `Task.detached { repo.sync() }`。
@@ -39,7 +39,7 @@ final class ScheduleRepository: @unchecked Sendable {
     /// 同步课表。
     /// - Parameters:
     ///   - requested: 指定学期；nil 表示按校历自动推算
-    ///   - captcha: 验证码；nil/空表示第一次尝试（会以 needsCaptcha 结束）
+    ///   - captcha: 验证码；nil/空优先复用本人的会话
     ///   - onLog: 阶段性进度日志，供登录后的进度页展示
     func sync(
         requested: TermSpec? = nil,
@@ -85,13 +85,11 @@ final class ScheduleRepository: @unchecked Sendable {
 
         do {
             let raw: String = try withFetchLock {
-                try bridge.call("schedule_bridge", "fetch_schedule", [
-                    .string(s.account),
+                try bridge.ownerCall("schedule", settings: s, args: [
                     .string(password),
                     .int(target.xnm),
                     .int(target.term),
                     .bool(wantTermStart),
-                    .string(s.baseUrl),
                     .string(captcha ?? ""),
                 ])
             }
@@ -151,7 +149,7 @@ final class ScheduleRepository: @unchecked Sendable {
     func fetchCaptcha(baseUrl: String) -> Data? {
         do {
             try bridge.start()
-            return try bridge.callBytes("schedule_bridge", "urp_captcha", [.string(baseUrl)])
+            return try bridge.callBytes("schedule_bridge", "captcha_bytes", [.string("owner"), .string(baseUrl)])
         } catch {
             return nil
         }
@@ -159,7 +157,7 @@ final class ScheduleRepository: @unchecked Sendable {
 
     /// 「换一张」：重置 Python 侧会话，避免验证码与会话错配。
     func resetCaptcha(baseUrl: String) {
-        _ = try? bridge.call("schedule_bridge", "urp_reset", [.string(baseUrl)])
+        _ = try? bridge.call("schedule_bridge", "reset_captcha_json", [.string("owner"), .string(baseUrl)])
     }
 
     /// 排障：返回原始课表 JSON 片段，用于核对字段名。
@@ -420,5 +418,28 @@ extension PyBridge {
         _ args: [ScheduleRepository.PythonArgument]
     ) throws -> Data {
         try callBytes(module, function, args.map(\.encoded))
+    }
+}
+
+extension PyBridge {
+    /// 登录凭据不进入共享容器或数据备份。目录不可用时仍允许当前进程复用。
+    func ownerCall(_ operation: String, settings: AppSettings = SettingsStore().current,
+                   args: [ScheduleRepository.PythonArgument] = []) throws -> String {
+        var path = ""
+        if var folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
+            .first?.appendingPathComponent("URPSessions", isDirectory: true) {
+            do {
+                try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true,
+                                                        attributes: [.protectionKey: FileProtectionType.complete])
+                var values = URLResourceValues()
+                values.isExcludedFromBackup = true
+                try folder.setResourceValues(values)
+                path = folder.path
+            } catch { path = "" }
+        }
+        let prefix: [ScheduleRepository.PythonArgument] = [
+            .string(path), .string(settings.account), .string(settings.baseUrl), .string(operation)
+        ]
+        return try call("schedule_bridge", "owner_json", prefix + args)
     }
 }

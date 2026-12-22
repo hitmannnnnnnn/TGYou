@@ -55,9 +55,7 @@ SALT = "{Urp602019}"
 # 进程内会话缓存：key = base_url，用于「取验证码 → 登录」这一段交互
 _SESSIONS = {}
 
-# 会话落盘目录：由 Kotlin 侧启动时通过 configure() 注入（通常是 files/urp）。
-# 没有它，Chaquopy 解释器一重启就得重新输验证码，后台轮询成绩/考试根本无从谈起；
-# 有了它，登录一次后 cookie 常驻磁盘，冷启动直接复活会话。
+# 每次本人调用由 schedule_bridge 按账号配置，验证码及好友调用不落盘。
 _COOKIE_DIR = None
 
 
@@ -95,7 +93,7 @@ def platform_info() -> str:
 
 
 def configure(cookie_dir: str):
-    """注入 cookie 落盘目录。Kotlin 侧传 context.filesDir/urp 这样的一级目录。"""
+    """配置当前学校和账号的会话目录。"""
     global _COOKIE_DIR
     d = (cookie_dir or "").strip()
     if not d:
@@ -142,43 +140,37 @@ def _load_cookies(sess, base: str) -> bool:
         return False
     try:
         jar = http.cookiejar.LWPCookieJar(path)
-        jar.load(ignore_discard=True, ignore_expires=True)
+        jar.load(ignore_discard=True, ignore_expires=False)
         if not list(jar):
             return False
-        fixed = False
-        for c in list(jar):
-            if c.path != "/":
-                c.path = "/"
-                fixed = True
-        if fixed:
-            # 修过的立刻回写，避免下次又读到错的
-            try:
-                jar.save(ignore_discard=True, ignore_expires=True)
-            except Exception:
-                pass
-        sess.cookies = jar
+        # 保留 requests 适配层对 JSESSIONID 路径的处理。
+        for cookie in jar:
+            sess.cookies.set_cookie(cookie)
         return True
-    except Exception:
+    except (OSError, ValueError, http.cookiejar.LoadError):
         return False
 
 
 def _save_cookies(sess, base: str):
-    """把当前 cookie 刷到磁盘。失败静默 —— 落盘只是加速，不影响主流程。"""
+    """仅保存有效 Cookie，整份写完后才替换旧文件。"""
     path = _cookie_path(base)
     if not path:
         return
+    temp = path + ".tmp"
     try:
-        jar = sess.cookies
-        if not isinstance(jar, http.cookiejar.LWPCookieJar):
-            converted = http.cookiejar.LWPCookieJar(path)
-            for c in jar:
-                converted.set_cookie(c)
-            jar = converted
-            sess.cookies = jar
-        jar.filename = path
-        jar.save(ignore_discard=True, ignore_expires=True)
-    except Exception:
-        pass
+        jar = http.cookiejar.LWPCookieJar(temp)
+        for cookie in sess.cookies:
+            if not cookie.is_expired():
+                jar.set_cookie(cookie)
+        if not list(jar):
+            return
+        jar.save(ignore_discard=True, ignore_expires=False)
+        os.replace(temp, path)
+    except OSError:
+        try:
+            os.remove(temp)
+        except OSError:
+            pass
 
 
 def _student_name(data, account: str = "") -> str:
@@ -314,41 +306,19 @@ def session_alive(base_url: str = "") -> bool:
 
 
 def heartbeat(base_url: str = ""):
-    """给现有会话续命。
-
-    ★ 为什么要这个：URP 是 Spring Security 的老式系统，session 按
-      「最后一次访问 + 超时时间」算过期，不是绝对过期。只要在超时前
-      碰它一下，lastAccessTime 就会刷新，会话就能一直活着。
-
-      这比"过期后重新登录"划算得多 —— 重新登录要过图形验证码，
-      而验证码是一次性的，程序自己认不出来。
-
-    实现：复用 _login_ok 那条课表接口。它返回 JSON、体积很小，
-    200 + 以 { 开头就说明会话有效。
-
-    返回 dict：
-      {"alive": bool, "refreshed": bool, "reason": str}
-      refreshed=true 表示这次调用确实把会话激活了（可能延长了有效期）。
-    """
+    """前台低频检查。网络错误保留凭据，不主动弹登录框。"""
     base = _norm_base(base_url)
-    entry = _SESSIONS.get(base)
-    if entry and _login_ok(entry["session"], base):
-        return {"alive": True, "refreshed": True, "reason": "内存会话已刷新"}
-
-    # 内存里没有会话，尝试从磁盘恢复
-    sess = _new_session()
-    if not _load_cookies(sess, base):
-        return {"alive": False, "refreshed": False, "reason": "无本地登录凭据"}
-
-    if _login_ok(sess, base):
-        _SESSIONS[base] = {"session": sess, "token": ""}
-        # 探活成功本身也算一次访问，顺带把 cookie 重新落盘
-        _save_cookies(sess, base)
-        return {"alive": True, "refreshed": True, "reason": "本地会话已刷新"}
-
-    # 探测失败：不清 cookie，交由调用方决定是否重新登录。
-    # 静默丢弃会让"偶尔一次网络抖动"变成"必须重新登录"，太激进。
-    return {"alive": False, "refreshed": False, "reason": "会话已过期"}
+    try:
+        sess = _page_session(base)
+        _raw_schedule(base, sess, timeout=4)
+    except RuntimeError as exc:
+        if str(exc) == "NEED_CAPTCHA":
+            reset_session(base)
+            discard_cookies(base)
+            return {"alive": False, "refreshed": False, "reason": "需要登录"}
+        raise
+    _save_cookies(sess, base)
+    return {"alive": True, "refreshed": True}
 
 
 def discard_cookies(base_url: str = ""):
@@ -699,25 +669,14 @@ def server_config(base_url: str = ""):
 
 
 def _login_ok(sess, base: str) -> bool:
-    """探测当前会话是否仍然有效：能拿到课表接口的 200 即视为有效。
-
-    ★ 这里刻意不再用「裸 except Exception 返回 False」：
-    原写法把 AttributeError（sess 被传成了字符串 "OK"）也吞成 False，
-    于是真正的 bug 变成了「登录状态无效」这种听起来像密码错的提示。
-    现在只把网络类异常当作「会话失效」，其它异常原样抛出，便于定位。
-    """
-    if not hasattr(sess, "get"):
-        raise RuntimeError(
-            "会话对象异常（%s），登录流程内部状态不一致" % type(sess).__name__
-        )
+    """只有明确未登录才返回 False，网络和格式异常由调用方处理。"""
     try:
-        resp = sess.get(
-            base + "/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback",
-            timeout=20, allow_redirects=False,
-        )
-    except (TimeoutError, ConnectionError, OSError):
-        return False
-    return resp.status_code == 200 and (resp.text or "").strip().startswith("{")
+        _raw_schedule(base, sess, timeout=20)
+    except RuntimeError as exc:
+        if str(exc) == "NEED_CAPTCHA":
+            return False
+        raise
+    return True
 
 
 # ── 课表 ─────────────────────────────────────────────────────────────────
@@ -725,7 +684,7 @@ def _login_ok(sess, base: str) -> bool:
 SCHEDULE_PATH = "/student/courseSelect/thisSemesterCurriculum/ajaxStudentSchedule/callback"
 
 
-def _raw_schedule(base_url: str, sess) -> dict:
+def _raw_schedule(base_url: str, sess, timeout=30) -> dict:
     base = _norm_base(base_url)
     url = base + SCHEDULE_PATH
     headers = {
@@ -733,9 +692,14 @@ def _raw_schedule(base_url: str, sess) -> dict:
         "X-Requested-With": "XMLHttpRequest",
         "Referer": base + "/student/courseSelect/thisSemesterCurriculum/index",
     }
-    resp = sess.get(url, headers=headers, timeout=30, allow_redirects=False)
-    if resp.status_code in (301, 302, 303):
-        raise RuntimeError("NEED_LOGIN")
+    resp = sess.get(url, headers=headers, timeout=timeout, allow_redirects=False)
+    location = (resp.headers.get("Location") or "").lower().split("?")[0]
+    redirected = resp.status_code in (301, 302, 303, 307, 308)
+    if (resp.status_code == 401 or
+            (redirected and (location.rstrip("/").endswith("/login") or "gotologin" in location)) or
+            (resp.status_code == 200 and not (resp.text or "").lstrip().startswith(("{", "["))
+             and _looks_like_login(resp.text or ""))):
+        raise RuntimeError("NEED_CAPTCHA")
     if resp.status_code != 200:
         raise RuntimeError("课表接口返回 HTTP %d" % resp.status_code)
     text = (resp.text or "").strip()
@@ -920,18 +884,15 @@ def fetch_schedule(account: str, password: str, year: int, term: int,
     base = _norm_base(base_url)
     if not captcha:
         raise RuntimeError("NEED_CAPTCHA")
-
-    # ★ login() 返回的是字符串 "OK"（跨 Chaquopy 边界限制），不是 session。
-    #   真正的会话在 login 内部写进了 _SESSIONS[base]，这里必须从那里取，
-    #   否则下一行拿到的是 str，"登录状态无效" 就是这条错链路造成的。
     login(base, account, password, captcha)
-    sess = (_SESSIONS.get(base) or {}).get("session")
-    if sess is None:
-        raise RuntimeError("登录状态无效，请重新输入验证码")
-    if not _login_ok(sess, base):
-        raise RuntimeError("登录状态无效，请重新输入验证码")
+    return schedule_from_session(account, year, term, want_term_start, base)
 
+
+def schedule_from_session(account, year, term, want_term_start, base):
+    sess = _page_session(base)
     data = _raw_schedule(base, sess)
+    if not isinstance(data, dict):
+        raise RuntimeError("课表返回格式异常")
     courses = _parse_courses(data)
 
     payload = {
@@ -1612,6 +1573,8 @@ def _fetch_page(base: str, sess, path: str, referer: str = ""):
     if any(k in final_url for k in ("/login", "gotologin")):
         raise RuntimeError("NEED_CAPTCHA")
 
+    if resp.status_code == 401:
+        raise RuntimeError("NEED_CAPTCHA")
     if resp.status_code != 200:
         raise RuntimeError("%s 返回 HTTP %d" % (path, resp.status_code))
 
@@ -1625,7 +1588,7 @@ def _fetch_page(base: str, sess, path: str, referer: str = ""):
 def _looks_like_login(html: str) -> bool:
     """判断拿到的是不是登录页而不是数据页。"""
     if not html:
-        return True
+        return False
     low = html.lower()
     # 登录页必有这些
     if "j_spring_security_check" in low or "j_captcha" in low:
@@ -1740,7 +1703,7 @@ def fetch_scores(base_url: str = ""):
       按学期分组，每组的 cjList 才是这条记录。
     """
     base = _norm_base(base_url)
-    sess = ensure_session(base)
+    sess = _page_session(base)
     tried = []
     items = []
 
