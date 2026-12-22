@@ -8,7 +8,8 @@ struct StudyTodoView: View {
     @State private var loading = true
     @State private var fallback: StudyTodo?
     @State private var opening: String?
-    @State private var unavailable = false
+    @State private var lastID: String?
+    @State private var report = ""
     @State private var revision = UUID()
 
     var body: some View {
@@ -48,10 +49,7 @@ struct StudyTodoView: View {
                         .disabled(opening != nil)
                         .contextMenu {
                             Button("复制作业名") { UIPasteboard.general.string = item.title }
-                            Button("打开学习通") { launchApp() }
-                            if let route = CourseWorkRoute(item.id) {
-                                NavigationLink("在网页中查看课程") { XuexitongView(home: route.entry) }
-                            }
+                            Button("复制跳转诊断") { UIPasteboard.general.string = diagnostic(item) }
                         }
                     }
                 }
@@ -64,18 +62,11 @@ struct StudyTodoView: View {
         .alert("无法直达这份作业", isPresented: Binding(
             get: { fallback != nil }, set: { if !$0 { fallback = nil } }
         ), presenting: fallback) { item in
-            Button("复制作业名并打开学习通") {
-                UIPasteboard.general.string = item.title
-                launchApp()
-            }
-            Button("仅打开学习通") { launchApp() }
-            Button("取消", role: .cancel) {}
+            Button("复制跳转诊断") { UIPasteboard.general.string = diagnostic(item) }
+            Button("关闭", role: .cancel) {}
         } message: { item in
-            Text("请在学习通的「作业」中查找\n\(item.course)\n\(item.title)")
+            Text(diagnostic(item))
         }
-        .alert("无法打开学习通", isPresented: $unavailable) {
-            Button("知道了", role: .cancel) {}
-        } message: { Text("请确认已安装学习通，或长按待办查看其他选项。") }
         .task { await refresh() }
         .refreshable { await refresh() }
     }
@@ -84,17 +75,26 @@ struct StudyTodoView: View {
         guard opening == nil else { return }
         opening = item.id
         defer { opening = nil }
-        if let link = item.appLink,
-           await UIApplication.shared.open(link, options: [.universalLinksOnly: true]) { return }
-        if let notice = item.noticeLink, await UIApplication.shared.open(notice, options: [:]) { return }
+        lastID = item.id
+        report = ""
+        if let link = item.nativeLink {
+            if await UIApplication.shared.open(link, options: [:]) {
+                report = "系统已接收客户端链接，无法读取学习通内的落点"
+                return
+            }
+            report = "系统未接收客户端链接"
+        }
+        if let link = item.appLink {
+            let opened = await UIApplication.shared.open(link, options: [.universalLinksOnly: true])
+            report += (report.isEmpty ? "" : "\n") + (opened ? "系统已接收通用链接，无法读取学习通内的落点" : "系统未接收通用链接")
+            if opened { return }
+        }
+        if report.isEmpty { report = "没有可验证的作业直链" }
         fallback = item
     }
 
-    @MainActor private func launchApp() {
-        Task { @MainActor in
-            let opened = await UIApplication.shared.open(URL(string: "cxStudy://")!, options: [:])
-            unavailable = !opened
-        }
+    private func diagnostic(_ item: StudyTodo) -> String {
+        item.linkSummary + (lastID == item.id && !report.isEmpty ? "\n" + report : "")
     }
 
     @MainActor private func refresh() async {

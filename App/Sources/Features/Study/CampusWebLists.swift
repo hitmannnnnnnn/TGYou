@@ -7,33 +7,60 @@ struct StudyTodo: Decodable, Identifiable {
     let course: String
     let remaining: String
     let detail: String
-    var noticeID: String? = nil
+    var usesTaskHandler: Bool? = nil
+    var nativeCandidates: [String]? = nil
 
-    var noticeLink: URL? {
-        guard let noticeID, !noticeID.isEmpty, noticeID.count <= 32,
-              noticeID.allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
-        return URL(string: "chaoxingshareback://noticeId=\(noticeID)&sharebacktype=4")
+    // 只使用作业行中实际出现、能与本条作业核对的客户端链接。
+    var nativeLink: URL? {
+        guard CourseWorkRoute(id) != nil else { return nil }
+        for raw in nativeCandidates ?? [] {
+            guard let url = URL(string: raw), url.scheme?.lowercased() == "cxstudy",
+                  url.user == nil, url.password == nil, url.port == nil, url.fragment == nil,
+                  let host = url.host, !host.isEmpty,
+                  (host + url.path).range(of: #"(?i)(^|/)(homework|work|task|workdetail|taskdetail|homeworkdetail)(/|$)"#, options: .regularExpression) != nil,
+                  let fields = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems,
+                  fields.allSatisfy({ ["workid","workrelationid","taskrefid","classid","clazzid","courseid","cpi","answerid","workanswerid","activeid","ut","type"].contains($0.name.lowercased()) }),
+                  matches(fields)
+            else { continue }
+            return url
+        }
+        return nil
+    }
+
+    // 固定文案，不包含页面文本、实际编号、地址或签名。
+    var linkSummary: String {
+        let route = CourseWorkRoute(id) == nil ? "不完整" : "完整"
+        let native = nativeLink != nil ? "匹配" : (nativeCandidates ?? []).isEmpty ? "未发现" : "未通过校验"
+        let web = appLink != nil ? "匹配" : detail.isEmpty ? "未发现" : "未通过校验"
+        let handler = usesTaskHandler == true ? "有" : "未发现"
+        return "作业定位 v2\n课程、班级和作业编号 \(route)\n客户端链接 \(native)\n通用链接 \(web)\n网页点击事件 \(handler)"
     }
 
     // 仅把平台给出的同一份作业交给 iOS。课程入口和汇总列表不代表作业详情。
     var appLink: URL? {
-        guard let url = request?.url, !url.path.hasSuffix("/list"),
+        guard let url = request?.url, !url.path.lowercased().hasSuffix("/list"),
+              !url.path.lowercased().contains("notice"),
               let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems else { return nil }
+        guard !query.contains(where: { ["noticeid", "redirect", "callback"].contains($0.name.lowercased()) }) else { return nil }
+        return matches(query) ? url : nil
+    }
+
+    private func matches(_ query: [URLQueryItem]) -> Bool {
         let ids = query.filter { ["taskrefid", "workid", "workrelationid"].contains($0.name.lowercased()) }
         guard let work = ids.first?.value, !work.isEmpty,
-              ids.allSatisfy({ $0.value == work }) else { return nil }
+              ids.allSatisfy({ $0.value == work }) else { return false }
         if let parts = try? JSONDecoder().decode([String].self, from: Data(id.utf8)), parts.count == 3 {
-            guard parts[2] == work else { return nil }
+            guard parts[2] == work else { return false }
             for field in query {
                 switch field.name.lowercased() {
-                case "courseid" where !parts[0].isEmpty && field.value != parts[0]: return nil
+                case "courseid" where !parts[0].isEmpty && field.value != parts[0]: return false
                 case "classid", "clazzid":
-                    if !parts[1].isEmpty && field.value != parts[1] { return nil }
+                    if !parts[1].isEmpty && field.value != parts[1] { return false }
                 default: break
                 }
             }
         }
-        return url
+        return true
     }
 
     var request: URLRequest? {
@@ -142,12 +169,31 @@ enum CampusWebLists {
         if (!left && !/未提交|未交|待提交|未完成|未开始|待完成/.test(meta)) { failed=true; continue; }
         const params = new URLSearchParams();
         let direct = '';
-        let noticeID = '';
+        const usesTaskHandler=/goTask/i.test(row.outerHTML);
+        const nativeCandidates=[];
+        for (const el of [row,...row.querySelectorAll('[href],[data-appurl],[data-app-url],[data-scheme],[onclick]')]) {
+          for (const key of ['href','data-appurl','data-app-url','data-scheme','data','onclick']) {
+            const value=el.getAttribute(key)?.trim();
+            if (!value) continue;
+            // 只读文字中的链接，不执行网页事件。
+            const found=value.match(/cxstudy:\/\/[^\s"'<>\\)]+/ig)||[];
+            nativeCandidates.push(...found);
+            if (/^https:\/\//i.test(value)) {
+              try {
+                const link=new URL(value);
+                if(link.hostname.endsWith('.chaoxing.com')) {
+                  for(const [k,v] of link.searchParams) {
+                    if (/^(appscheme|appurl)$/i.test(k) && /^cxstudy:\/\//i.test(v)) nativeCandidates.push(v);
+                  }
+                }
+              } catch {}
+            }
+          }
+        }
         for (const raw of [row.getAttribute('data'), ...[...row.querySelectorAll('a[href]')].map(a=>a.getAttribute('href'))]) {
           if (!raw || /^javascript:/i.test(raw)) continue;
           let u; try { u = new URL(raw.includes('?') || !raw.includes('=') ? raw : '?'+raw, document.baseURI); } catch { continue; }
           if(u.protocol !== 'https:' || !(u.hostname.endsWith('.chaoxing.com') || u.origin===new URL(document.baseURI).origin)) continue;
-          if(raw===row.getAttribute('data')) noticeID=u.searchParams.get('noticeId')||'';
           for(const [k,v] of u.searchParams) if(v && !params.has(k.toLowerCase())) params.set(k.toLowerCase(),v);
           if (u.protocol==='https:' && u.hostname.endsWith('.chaoxing.com') && /\/(task|work|intoexamorwork|active)(\/|$)/i.test(u.pathname) && u.search && !/stu-work$/.test(u.pathname)) direct=u.href;
         }
@@ -161,7 +207,11 @@ enum CampusWebLists {
         for(const m of left.matchAll(/(\d+(?:\.\d+)?)\s*(天|日|小时|时|分钟|分|秒)/g))
           minutes+=Number(m[1]) * (/天|日/.test(m[2])?1440:/时/.test(m[2])?60:m[2]==='秒'?1/60:1);
         const remaining=left ? '剩余 '+left.replace(/^剩余\s*/,'') : (meta.match(/截止(?:时间)?[：: ]*[\d.\/\-月日 :]+/)?.[0] || '未标明截止时间');
-        if(!items.has(id) || (!items.get(id).detail && detail)) items.set(id,{id,detail,noticeID,title:title||text.slice(0,42),course,remaining,minutes:left?minutes:1e9});
+        const previous=items.get(id);
+        if(previous) {
+          previous.detail ||= detail;
+          previous.nativeCandidates.push(...nativeCandidates);
+        } else items.set(id,{id,detail,usesTaskHandler,nativeCandidates,title:title||text.slice(0,42),course,remaining,minutes:left?minutes:1e9});
       }
       if(failed && !items.size) return '';
       return JSON.stringify([...items.values()].sort((a,b)=>a.minutes-b.minutes));

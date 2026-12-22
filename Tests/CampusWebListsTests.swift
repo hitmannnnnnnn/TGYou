@@ -26,7 +26,7 @@ final class CampusWebListsTests: XCTestCase {
     func testTodoFiltersAndLinks() async throws {
         let html = """
         <ul>
-        <li onclick="goTask()" data="?courseId=1&amp;clazzId=2&amp;taskrefId=3&amp;noticeId=123&amp;cpi=4&amp;enc_task=test%2Bx"><p>合成练习</p>《课程》未提交 剩余 2 天 3 小时</li>
+        <li onclick="goTask()" data="?courseId=1&amp;clazzId=2&amp;taskrefId=3&amp;noticeId=123&amp;cpi=4&amp;enc_task=test%2Bx"><a href="cxStudy://task?workId=9">其他</a><a data-app-url="cxStudy://task?workId=3&amp;classId=2"><p>合成练习</p></a>《课程》未提交 剩余 2 天 3 小时</li>
         <li onclick="goTask()"><p>已交练习</p>已提交</li>
         <li onclick="goTask()"><p>过期练习</p>未完成 已截止</li>
         <li onclick="goTask()"><a href="https://mooc1.chaoxing.com/work/task?workId=8"><p>今日练习</p></a>未交 剩余 35 分钟</li>
@@ -56,11 +56,20 @@ final class CampusWebListsTests: XCTestCase {
         XCTAssertNil(invalid.request)
         XCTAssertNil(invalid.appLink)
         XCTAssertNil(item.appLink)
-        XCTAssertEqual(item.noticeLink?.absoluteString, "chaoxingshareback://noticeId=123&sharebacktype=4")
-        XCTAssertNil(list.first?.noticeLink)
-        var bad = item
-        bad.noticeID = "123&other=1"
-        XCTAssertNil(bad.noticeLink)
+        XCTAssertEqual(item.nativeLink?.absoluteString, "cxStudy://task?workId=3&classId=2")
+        var rejected = item
+        rejected.nativeCandidates = ["cxStudy://", "cxStudy://task?workId=3&workId=4",
+                                     "cxStudy://task?workId=3&clazzId=4", "other://task?workId=3",
+                                     "cxStudy://task?workId=3&url=https://example.org"]
+        XCTAssertNil(rejected.nativeLink)
+        XCTAssertEqual(item.usesTaskHandler, true)
+        let other = StudyTodo(id: #"["1","99","3"]"#, title: item.title, course: item.course,
+                              remaining: "", detail: "", nativeCandidates: item.nativeCandidates)
+        XCTAssertNil(other.nativeLink)
+        XCTAssertFalse(item.linkSummary.contains("合成练习"))
+        XCTAssertFalse(item.linkSummary.contains("test+x"))
+        XCTAssertFalse(item.linkSummary.contains("://"))
+        XCTAssertTrue(rejected.linkSummary.contains("未通过校验"))
         XCTAssertEqual(list.first?.appLink, list.first?.request?.url)
         let mismatch = StudyTodo(id: item.id, title: "合成", course: "", remaining: "",
                                  detail: "https://mooc1.chaoxing.com/work/task?workId=3&classId=9")
