@@ -38,13 +38,15 @@ final class CampusWebListsTests: XCTestCase {
         let item = try XCTUnwrap(list.last)
         XCTAssertEqual(item.course, "课程")
         XCTAssertEqual(item.remaining, "剩余 2 天 3 小时")
-        let script = try CampusWebLists.openTaskScript(item.id)
-        let fixture = html.replacingOccurrences(of: "test%2Bx", with: "fresh%2By")
-            .replacingOccurrences(of: "goTask()", with: "this.setAttribute('data-open','yes')")
-        let clicked = try await parse(script + "; document.querySelector('li[data-open] p')?.textContent", html: fixture)
-        XCTAssertEqual(clicked, "合成练习")
-        let missing = try await parse(CampusWebLists.openTaskScript("other"), html: fixture)
-        XCTAssertEqual(missing, "missing")
+        let request = try XCTUnwrap(item.request)
+        XCTAssertEqual(request.url?.path, "/mooc-ans/mooc2/work/task")
+        XCTAssertEqual(request.value(forHTTPHeaderField: "Referer"), "https://mooc1.chaoxing.com/mooc2/work/list")
+        let query = try XCTUnwrap(URLComponents(url: XCTUnwrap(request.url), resolvingAgainstBaseURL: false)?.queryItems)
+        XCTAssertEqual(query.first { $0.name == "workId" }?.value, "3")
+        XCTAssertEqual(query.first { $0.name == "enc" }?.value, "test+x")
+        XCTAssertEqual(list.first?.request?.url?.absoluteString, "https://mooc1.chaoxing.com/work/task?workId=8")
+        let invalid = StudyTodo(id: "0", title: "合成", course: "", remaining: "", detail: "https://other.example/work/task?id=3")
+        XCTAssertNil(invalid.request)
     }
 
     @MainActor

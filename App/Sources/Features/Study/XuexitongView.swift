@@ -7,7 +7,7 @@ struct XuexitongView: View {
 
     var home: URL = URL(string: "https://i.chaoxing.com")!
 
-    var taskID: String? = nil
+    var taskRequest: URLRequest? = nil
 
     /// 入口都用上游 Kotlin 里真实出现过的地址，没有一条是我凭印象写的。
     private let entries: [(title: String, systemImage: String, url: String)] = [
@@ -25,7 +25,7 @@ struct XuexitongView: View {
                     .frame(height: 2)
             }
 
-            entryBar
+            if taskRequest == nil { entryBar }
             WebViewContainer(webView: holder.webView)
 
             if holder.loadFailed {
@@ -33,7 +33,7 @@ struct XuexitongView: View {
             }
         }
         .campusPage()
-        .navigationTitle("学习通")
+        .navigationTitle(taskRequest == nil ? "学习通" : "作业详情")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
@@ -76,7 +76,7 @@ struct XuexitongView: View {
             }
         }
         .task {
-            holder.load(home, taskID: taskID)
+            holder.load(taskRequest ?? URLRequest(url: home))
         }
         .alert("已复制", isPresented: Binding(
             get: { exportResult != nil },
@@ -96,23 +96,23 @@ struct XuexitongView: View {
                         holder.open(URL(string: entry.url)!)
                     } label: {
                         Label(entry.title, systemImage: entry.systemImage)
-                            .font(.caption)
-                            .padding(.horizontal, 10)
+                            .font(.subheadline.weight(.medium))
+                            .padding(.horizontal, 12)
                             .padding(.vertical, 6)
                             .background(.quaternary, in: Capsule())
                     }
                     .buttonStyle(.plain)
                 }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 6)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 10)
         }
     }
 
     private var errorBanner: some View {
         HStack(spacing: 8) {
             Image(systemName: "wifi.exclamationmark")
-            Text("页面加载失败，检查网络后重试")
+            Text(holder.accessDenied ? "学习通未授权访问，请检查登录状态后刷新待办" : "页面加载失败，检查网络后重试")
                 .font(.footnote)
             Spacer()
             Button("重试") { holder.reload() }
@@ -148,7 +148,7 @@ final class WebViewHolder: NSObject, ObservableObject {
 
     let webView: WKWebView
 
-    private var pendingTaskID: String?
+    @Published var accessDenied = false
     private var loadedOnce = false
 
     override init() {
@@ -162,24 +162,15 @@ final class WebViewHolder: NSObject, ObservableObject {
         webView.allowsBackForwardNavigationGestures = true
     }
 
-    func load(_ url: URL, taskID: String?) {
+    func load(_ request: URLRequest) {
         guard !loadedOnce else { return }
         loadedOnce = true
-        pendingTaskID = taskID
-        if url == CampusWebLists.workList {
-            var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-            request.setValue("https://mobilelearn.chaoxing.com/", forHTTPHeaderField: "Referer")
-            webView.load(request)
-            return
-        }
         isLoading = true
-        loadFailed = false
-        webView.load(URLRequest(url: url))
+        webView.load(request)
     }
 
     /// 从入口条跳转（不受 loadedOnce 限制）
     func open(_ url: URL) {
-        pendingTaskID = nil
         loadedOnce = true
         isLoading = true
         loadFailed = false
@@ -239,26 +230,24 @@ final class WebViewHolder: NSObject, ObservableObject {
 extension WebViewHolder: WKNavigationDelegate {
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
         isLoading = true
+        accessDenied = false
         loadFailed = false
         syncState()
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor response: WKNavigationResponse,
+                 decisionHandler: @escaping (WKNavigationResponsePolicy) -> Void) {
+        if response.isForMainFrame, let http = response.response as? HTTPURLResponse,
+           [401, 403].contains(http.statusCode) {
+            accessDenied = true
+            loadFailed = true
+        }
+        decisionHandler(.allow)
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         isLoading = false
         syncState()
-        if let id = pendingTaskID, let url = webView.url, url.scheme == "https",
-           url.host == CampusWebLists.workList.host, url.path == CampusWebLists.workList.path {
-            pendingTaskID = nil
-            Task { @MainActor in
-                guard let script = try? CampusWebLists.openTaskScript(id) else { return }
-                for _ in 0..<16 {
-                    guard webView.url == url, !webView.isLoading else { return }
-                    guard let result = try? await CampusWebLists.evaluate(script, on: webView),
-                          result != "clicked", result != "login" else { return }
-                    try? await Task.sleep(for: .milliseconds(250))
-                }
-            }
-        }
         // 网页登录成功后把 Cookie 复制到 HTTPCookieStorage，
         // 座位/作业这些用 URLSession 的接口才拿得到登录态。
         Task { @MainActor in

@@ -6,13 +6,25 @@ struct StudyTodo: Decodable, Identifiable {
     let title: String
     let course: String
     let remaining: String
+    let detail: String
+
+    var request: URLRequest? {
+        guard let url = URL(string: detail), url.scheme == "https", let host = url.host,
+              host.hasSuffix(".chaoxing.com"), url.port == nil, url.user == nil, url.password == nil,
+              url.query != nil, url.path != CampusWebLists.workList.path,
+              url.path.range(of: #"/(work|task|intoexamorwork|active)(/|$)"#, options: [.regularExpression, .caseInsensitive]) != nil
+        else { return nil }
+        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
+        request.setValue("https://mooc1.chaoxing.com/mooc2/work/list", forHTTPHeaderField: "Referer")
+        return request
+    }
 
 }
 
 /// 复用学习通网站会话。京东仅在独立的临时 WebKit 容器里读取本次订单页。
 @MainActor
 enum CampusWebLists {
-    static let workList = URL(string: "https://mooc1-api.chaoxing.com/mooc-ans/work/stu-work")!
+    nonisolated static let workList = URL(string: "https://mooc1-api.chaoxing.com/mooc-ans/work/stu-work")!
 
     static func todos() async throws -> [StudyTodo] {
         var request = URLRequest(url: workList)
@@ -82,16 +94,9 @@ enum CampusWebLists {
         throw ExpressFailure.message("\(service)列表未能读取，请稍后重试")
     }
 
-    // 列表和跳转使用同一套匹配规则，签名、来源页和跳转参数交给学习通页面处理。
-    static let homeworkScript = homeworkFunction + "(null)"
-
-    static func openTaskScript(_ id: String) throws -> String {
-        let argument = String(decoding: try JSONEncoder().encode(id), as: UTF8.self)
-        return homeworkFunction + "(" + argument + ")"
-    }
-
-    private static let homeworkFunction = #"""
-    (selected => {
+    // 作业列表的 goTask 可能依赖学习通客户端。优先保留真实详情链接，否则使用同一行的作业参数。
+    static let homeworkScript = #"""
+    (() => {
       const body = document.body?.innerText || '';
       const rows = [...document.querySelectorAll('li')].filter(n =>
         /goTask|enc_task|taskrefId/i.test(n.outerHTML));
@@ -121,26 +126,23 @@ enum CampusWebLists {
         const workId=pick('taskrefid','workid','workrelationid','activeid');
         const id=workId ? JSON.stringify([pick('courseid'),pick('clazzid','classid'),workId]) : direct;
         if (!id) { failed=true; continue; }
-        if (selected !== null) {
-          if (id !== selected) continue;
-          const trigger = row.matches('[onclick*="goTask"]') ? row :
-              row.querySelector('[onclick*="goTask"],a[href*="goTask"]') ||
-              (direct && [...row.querySelectorAll('a[href]')].find(a => a.href === direct)) || row;
-          row.scrollIntoView({block:'center'});
-          trigger.click();
-          return 'clicked';
+        const courseId=pick('courseid'), classId=pick('clazzid','classid'), enc=pick('enc_task','enc');
+        let detail=direct;
+        if (courseId && classId && workId && enc && (!direct || !new URL(direct).searchParams.has('enc'))) {
+          const query=new URLSearchParams({courseId,classId,cpi:pick('cpi'),workId,
+            answerId:pick('answerid','workanswerid'),ut:'s',enc});
+          detail='https://mooc1.chaoxing.com/mooc-ans/mooc2/work/task?'+query;
         }
         const course=text.match(/《([^》]+)》/)?.[1] || '';
         let minutes=0;
         for(const m of left.matchAll(/(\d+(?:\.\d+)?)\s*(天|日|小时|时|分钟|分|秒)/g))
           minutes+=Number(m[1]) * (/天|日/.test(m[2])?1440:/时/.test(m[2])?60:m[2]==='秒'?1/60:1);
         const remaining=left ? '剩余 '+left.replace(/^剩余\s*/,'') : (meta.match(/截止(?:时间)?[：: ]*[\d.\/\-月日 :]+/)?.[0] || '未标明截止时间');
-        if(!items.has(id)) items.set(id,{id,title:title||text.slice(0,42),course,remaining,minutes:left?minutes:1e9});
+        if(!items.has(id) || (!items.get(id).detail && detail)) items.set(id,{id,detail,title:title||text.slice(0,42),course,remaining,minutes:left?minutes:1e9});
       }
-      if (selected !== null) return 'missing';
       if(failed && !items.size) return '';
       return JSON.stringify([...items.values()].sort((a,b)=>a.minutes-b.minutes));
-    })
+    })()
     """#
 
     // 仅从已加载的订单卡片提取物流文字。订单号不当作运单号。
