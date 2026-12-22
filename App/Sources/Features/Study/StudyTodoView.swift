@@ -3,6 +3,7 @@ import UIKit
 
 struct StudyTodoView: View {
     @Environment(\.campusTheme) private var theme
+    @State private var page: HomeworkPage?
     @State private var items: [StudyTodo] = []
     @State private var message = ""
     @State private var loading = true
@@ -69,6 +70,7 @@ struct StudyTodoView: View {
         }
         .task { await refresh() }
         .refreshable { await refresh() }
+        .onDisappear { revision = UUID(); page = nil }
     }
 
     @MainActor private func open(_ item: StudyTodo) async {
@@ -89,6 +91,19 @@ struct StudyTodoView: View {
             report += (report.isEmpty ? "" : "\n") + (opened ? "系统已接收通用链接，无法读取学习通内的落点" : "系统未接收通用链接")
             if opened { return }
         }
+        if item.usesTaskHandler == true, let page {
+            let token = revision
+            let (url, result) = await page.resolve(item)
+            guard token == revision, !Task.isCancelled, UIApplication.shared.applicationState == .active else { return }
+            report += (report.isEmpty ? "" : "\n") + result
+            if let url, url != item.appLink, url != item.nativeLink {
+                let native = url.scheme?.lowercased() == "cxstudy"
+                let opened = await UIApplication.shared.open(url, options: native ? [:] : [.universalLinksOnly: true])
+                report += native ? "\n客户端链接" : "\n通用链接"
+                report += opened ? "已交给系统，学习通内落点未知" : "未被系统接收"
+                if opened { return }
+            }
+        }
         if report.isEmpty { report = "没有可验证的作业直链" }
         fallback = item
     }
@@ -98,7 +113,10 @@ struct StudyTodoView: View {
     }
 
     @MainActor private func refresh() async {
+        guard opening == nil else { return }
         let id = UUID()
+        page = nil
+        lastID = nil
         revision = id
         loading = true
         message = ""
@@ -106,7 +124,8 @@ struct StudyTodoView: View {
         do {
             let result = try await CampusWebLists.todos()
             guard id == revision, !Task.isCancelled else { return }
-            items = result
+            items = result.0
+            page = result.1
         } catch {
             guard id == revision, !Task.isCancelled else { return }
             items = []

@@ -6,7 +6,7 @@ struct StudyTodo: Decodable, Identifiable {
     let title: String
     let course: String
     let remaining: String
-    let detail: String
+    var detail: String
     var usesTaskHandler: Bool? = nil
     var nativeCandidates: [String]? = nil
 
@@ -33,7 +33,7 @@ struct StudyTodo: Decodable, Identifiable {
         let native = nativeLink != nil ? "匹配" : (nativeCandidates ?? []).isEmpty ? "未发现" : "未通过校验"
         let web = appLink != nil ? "匹配" : detail.isEmpty ? "未发现" : "未通过校验"
         let handler = usesTaskHandler == true ? "有" : "未发现"
-        return "作业定位 v2\n课程、班级和作业编号 \(route)\n客户端链接 \(native)\n通用链接 \(web)\n网页点击事件 \(handler)"
+        return "作业定位 v3\n课程、班级和作业编号 \(route)\n客户端链接 \(native)\n通用链接 \(web)\n网页点击事件 \(handler)"
     }
 
     // 仅把平台给出的同一份作业交给 iOS。课程入口和汇总列表不代表作业详情。
@@ -79,11 +79,13 @@ struct StudyTodo: Decodable, Identifiable {
 enum CampusWebLists {
     nonisolated static let workList = URL(string: "https://mooc1-api.chaoxing.com/mooc-ans/work/stu-work")!
 
-    static func todos() async throws -> [StudyTodo] {
+    static func todos() async throws -> ([StudyTodo], HomeworkPage) {
         var request = URLRequest(url: workList)
         request.setValue("https://mobilelearn.chaoxing.com/", forHTTPHeaderField: "Referer")
-        let data = try await read(request, script: homeworkScript, service: "学习通")
-        return try JSONDecoder().decode([StudyTodo].self, from: data)
+        let page = HomeworkPage()
+        let data = try await read(request, script: homeworkScript, service: "学习通", retained: page.web)
+        page.freezeNavigation()
+        return (try JSONDecoder().decode([StudyTodo].self, from: data), page)
     }
 
     struct Parcel: Decodable {
@@ -121,8 +123,8 @@ enum CampusWebLists {
 
     private static func read(_ request: URLRequest, script: String, service: String,
                              config: WKWebViewConfiguration? = nil,
-                             agent: String = "") async throws -> Data {
-        let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config ?? WKWebViewConfiguration())
+                             agent: String = "", retained: WKWebView? = nil) async throws -> Data {
+        let web = retained ?? WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844), configuration: config ?? WKWebViewConfiguration())
         if !agent.isEmpty { web.customUserAgent = agent }
         var req = request
         req.timeoutInterval = 12
@@ -148,7 +150,12 @@ enum CampusWebLists {
     }
 
     // 作业列表的 goTask 可能依赖学习通客户端。优先保留真实详情链接，否则使用同一行的作业参数。
-    static let homeworkScript = #"""
+    static var homeworkScript: String { homeworkPage(target: nil) }
+
+    static func homeworkPage(target: CourseWorkRoute?) -> String {
+        // 三个值在 CourseWorkRoute 初始化时均已限定为 ASCII 数字。
+        let key = target.map { "JSON.stringify(['\($0.course)','\($0.group)','\($0.work)'])" } ?? "null"
+        return #"""
     (() => {
       const body = document.body?.innerText || '';
       const rows = [...document.querySelectorAll('li')].filter(n =>
@@ -157,6 +164,7 @@ enum CampusWebLists {
         if (/登录密码|请先登录|验证码登录|安全验证/.test(body)) return 'login';
         return /暂无作业|还没有作业|暂无任务|没有待完成的作业/.test(body) ? '[]' : '';
       }
+      const target=\#(key);
       const items = new Map();
       let failed = false;
       for (const row of rows) {
@@ -201,6 +209,15 @@ enum CampusWebLists {
         const workId=pick('taskrefid','workid','workrelationid','activeid');
         const id=workId ? JSON.stringify([pick('courseid'),pick('clazzid','classid'),workId]) : direct;
         if (!id) { failed=true; continue; }
+        if(target!==null) {
+          if(id!==target) continue;
+          const trigger=[row,...row.querySelectorAll('[onclick],a[href]')].find(el=>
+            /^(?:return\s+)?goTask\s*\(/.test((el.getAttribute('onclick')||'').trim()) ||
+            /^javascript:\s*goTask\s*\(/i.test((el.getAttribute('href')||'').trim()));
+          if(!trigger) return 'no-handler';
+          trigger.click();
+          return 'clicked';
+        }
         const detail=direct;
         const course=text.match(/《([^》]+)》/)?.[1] || '';
         let minutes=0;
@@ -213,10 +230,12 @@ enum CampusWebLists {
           previous.nativeCandidates.push(...nativeCandidates);
         } else items.set(id,{id,detail,usesTaskHandler,nativeCandidates,title:title||text.slice(0,42),course,remaining,minutes:left?minutes:1e9});
       }
+      if(target!==null) return 'missing';
       if(failed && !items.size) return '';
       return JSON.stringify([...items.values()].sort((a,b)=>a.minutes-b.minutes));
     })()
     """#
+    }
 
     // 仅从已加载的订单卡片提取物流文字。订单号不当作运单号。
     static let jdScript = #"""
@@ -317,5 +336,82 @@ struct CourseWorkRoute {
           return '';
         })()
         """#
+    }
+}
+
+
+/// 仅在待办页保留已登录的列表。用户点选之后才调用对应行的打开事件。
+/// 禁止后续页面导航，候选链接须再经 StudyTodo 检查才可交给系统。
+@MainActor
+final class HomeworkPage: NSObject, WKNavigationDelegate {
+    let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    private var watching: StudyTodo?
+    private var candidate: URL?
+    private var status = ""
+
+    func freezeNavigation() { web.navigationDelegate = self }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        defer { decisionHandler(.cancel) }
+        guard candidate == nil, var item = watching, action.sourceFrame.isMainFrame,
+              action.request.httpMethod == "GET", let url = action.request.url else { return }
+        switch url.scheme?.lowercased() {
+        case "cxstudy":
+            item.nativeCandidates = [url.absoluteString]
+            candidate = item.nativeLink
+            status = "事件生成客户端链接，未通过作业校验"
+        case "https":
+            item.detail = url.absoluteString
+            candidate = item.appLink
+            status = "事件生成网页地址，未通过作业校验"
+        default:
+            status = "事件调用其他协议，未转交"
+        }
+    }
+
+    func resolve(_ item: StudyTodo) async -> (URL?, String) {
+        guard let route = CourseWorkRoute(item.id), watching == nil,
+              web.url?.scheme == "https", web.url?.host == CampusWebLists.workList.host,
+              web.url?.path == CampusWebLists.workList.path else {
+            return (nil, "列表定位失效，请下拉刷新")
+        }
+        watching = item
+        status = ""
+        candidate = nil
+        defer { watching = nil; candidate = nil }
+        do {
+            let result = try await CampusWebLists.evaluate(CampusWebLists.homeworkPage(target: route), on: web)
+            switch result {
+            case "clicked": break
+            case "no-handler": return (nil, "未找到可单独触发的作业点击事件")
+            case "login": return (nil, "列表登录已失效")
+            default: return (nil, "当前列表未匹配到作业，请下拉刷新")
+            }
+            for _ in 0..<25 {
+                if let candidate { return (candidate, "点击事件生成匹配链接") }
+                try await Task.sleep(for: .milliseconds(100))
+            }
+            if let candidate { return (candidate, "点击事件生成匹配链接") }
+            if !status.isEmpty { return (nil, status) }
+            // 只返回类别，不导出函数、请求、链接或用户数据。
+            let kind = try? await web.evaluateJavaScript(#"""
+            (() => {
+              if(typeof window.goTask !== 'function') return 'absent';
+              const code=Function.prototype.toString.call(window.goTask);
+              if(/jsBridge|messageHandlers|jsBridgeReady|jsBridgePost|jsBridgeRequest|jsCallNative|(?:^|\W)(?:jsBridge|bridge|jsbridge|openInClient)\b/i.test(code)) return 'bridge';
+              if(/window\.open|location|\.href/.test(code)) return 'navigation';
+              return 'other';
+            })()
+            """#)
+            switch kind as? String {
+            case "bridge": return (nil, "检测到客户端内部调用，未生成外部链接")
+            case "absent": return (nil, "页面未公开点击函数，未生成外部链接")
+            case "navigation": return (nil, "点击函数包含导航逻辑，未观察到外部链接")
+            default: return (nil, "已触发点击，2.5 秒内未观察到外部链接")
+            }
+        } catch {
+            return (nil, "列表点击中断，请下拉刷新")
+        }
     }
 }

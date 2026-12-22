@@ -77,6 +77,44 @@ final class CampusWebListsTests: XCTestCase {
     }
 
     @MainActor
+    func testHomeworkClickGeneratedLink() async throws {
+        // 合成事件只生成测试 URL，由导航代理取消，不打开任何外部 App。
+        let page = HomeworkPage()
+        let html = """
+        <html><body>
+        <script>
+        function goTask(row) {
+          const count=Number(document.body.dataset.count||0)+1;
+          document.body.dataset.count=String(count);
+          window.location.href='cxStudy://task?workId=3&classId='+row.dataset.group;
+        }
+        </script>
+        <ul>
+        <li data-group="9" onclick="goTask(this)" data="?courseId=1&amp;clazzId=9&amp;taskrefId=3"><p>合成练习</p>未提交</li>
+        <li data-group="2" onclick="goTask(this)" data="?courseId=1&amp;clazzId=2&amp;taskrefId=3"><p>合成练习</p>未提交</li>
+        </ul></body></html>
+        """
+        page.web.loadHTMLString(html, baseURL: CampusWebLists.workList)
+        let deadline = ContinuousClock.now.advanced(by: .seconds(150))
+        repeat {
+            try await Task.sleep(for: .milliseconds(100))
+        } while page.web.isLoading && ContinuousClock.now < deadline
+        page.freezeNavigation()
+        let data = try await CampusWebLists.evaluate(CampusWebLists.homeworkScript, on: page.web)
+        let items = try JSONDecoder().decode([StudyTodo].self, from: Data(data.utf8))
+        let item = try XCTUnwrap(items.first { CourseWorkRoute($0.id)?.group == "2" })
+        XCTAssertNil(item.nativeLink)
+        XCTAssertNil(item.appLink)
+        let (url, note) = await page.resolve(item)
+        XCTAssertEqual(url?.absoluteString, "cxStudy://task?workId=3&classId=2", note)
+        let missing = StudyTodo(id: #"["1","4","3"]"#, title: item.title, course: "", remaining: "", detail: "")
+        let (none, _) = await page.resolve(missing)
+        XCTAssertNil(none)
+        let count = try await CampusWebLists.evaluate("document.body.dataset.count", on: page.web)
+        XCTAssertEqual(count, "1")
+    }
+
+    @MainActor
     func testJDOnlyActiveAndNoOrderNumberAsWaybill() async throws {
         let html = """
         <div class="order-item" data-orderid="123456789"><span class="goods-name">合成包裹</span> 待取件 取件码：A-123</div>
