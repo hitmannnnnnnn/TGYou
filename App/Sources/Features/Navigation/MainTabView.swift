@@ -45,38 +45,20 @@ struct MainTabView: View {
 struct DiscoverView: View {
     @Environment(\.campusTheme) private var theme
 
+    @Environment(AppModel.self) private var model
+
     var body: some View {
         NavigationStack {
             ScrollView {
-                VStack(alignment: .leading, spacing: 22) {
-                    LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 12) {
-                        shortcut("我的待办", "checklist") { StudyTodoView() }
-                        shortcut("扫一扫", "qrcode.viewfinder") { ScannerView() }
-                    }
-                    group("学业") {
-                        row("考试安排", "考场与倒计时", "calendar.badge.clock") { ExamView() }
-                        divider
-                        row("成绩查询", "均分与绩点", "chart.bar.doc.horizontal") { ScoreView() }
-                        divider
-                        row("学业统计", "课时与学分", "chart.pie") { StatsView() }
-                    }
+                VStack(alignment: .leading, spacing: 20) {
+                    NavigationLink { StatsView() } label: { weekCard }
+                        .buttonStyle(.plain)
+                    FocusClock()
+                    MealDraw()
                     group("学习工具") {
                         row("学习通", "课程与通知", "graduationcap") { XuexitongView() }
                         divider
-                        row("空闲教室", "按节次查找", "door.left.hand.open") { FreeClassroomView() }
-                        divider
-                        row("座位预约", "图书馆自习", "chair.lounge") { SeatListView() }
-                        divider
                         row("考研院校库", "院校与专业", "books.vertical") { KaoyanView() }
-                    }
-                    group("校园生活") {
-                        row("宿舍电费", "用电趋势与缴费", "bolt") { PowerView() }
-                        divider
-                        row("U净", "洗衣、洗澡与饮水", "washer") { UJingView() }
-                        divider
-                        row("快递取件", "取件码与包裹", "shippingbox") { ExpressView() }
-                        divider
-                        row("好友课表", "查看好友日程", "person.2") { FriendsView() }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -98,17 +80,34 @@ struct DiscoverView: View {
         }
     }
 
-    private func shortcut<Destination: View>(_ title: String, _ icon: String,
-                                             @ViewBuilder destination: () -> Destination) -> some View {
-        NavigationLink(destination: destination()) {
-            HStack(spacing: 10) {
-                Image(systemName: icon).font(.title2).foregroundStyle(theme.accent)
-                Text(title).font(.headline)
+    private var weekCard: some View {
+        let week = EffectiveCourses.currentWeek(model.settings)
+        let courses = model.courses(forWeek: week)
+        let counts = (1...7).map { day in
+            courses.filter { $0.dayOfWeek == day }.reduce(0) { $0 + max(0, $1.endPeriod - $1.startPeriod + 1) }
+        }
+        let peak = max(counts.max() ?? 0, 1)
+        return VStack(alignment: .leading, spacing: 16) {
+            HStack {
+                Text("第 \(week) 周").font(.headline)
+                Spacer()
+                Text("学业统计").font(.subheadline)
+                Image(systemName: "chevron.right").font(.caption.bold())
             }
-            .frame(maxWidth: .infinity, minHeight: 74)
-            .campusCard(featured: true)
-            .contentShape(Rectangle())
-        }.buttonStyle(.plain)
+            Text(courses.isEmpty ? "本周暂无课程" : "本周共 \(counts.reduce(0, +)) 节课")
+                .font(.title2.bold())
+            HStack(alignment: .bottom) {
+                ForEach(0..<7, id: \.self) { i in
+                    VStack(spacing: 6) {
+                        Text(String(counts[i])).font(.caption.bold())
+                        Capsule().fill(theme.accent)
+                            .frame(width: 16, height: max(3, 54 * CGFloat(counts[i]) / CGFloat(peak)))
+                            .opacity(counts[i] == 0 ? 0.2 : 1)
+                        Text(["一","二","三","四","五","六","日"][i]).font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth: .infinity)
+                }
+            }
+        }.padding(20).campusCard(featured: true)
     }
 
     private func row<Destination: View>(_ title: String, _ note: String, _ icon: String,
@@ -256,5 +255,59 @@ struct ProfileView: View {
             .navigationTitle("我的")
 
         }
+    }
+}
+
+private struct FocusClock: View {
+    @AppStorage("discover.focus.end") private var end = 0.0
+    @AppStorage("discover.focus.minutes") private var minutes = 25
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { tick in
+            let seconds = end == 0 ? minutes * 60 : max(0, Int(ceil(end - tick.date.timeIntervalSince1970)))
+            VStack(alignment: .leading, spacing: 12) {
+                HStack {
+                    Label("专注计时", systemImage: "timer").font(.headline)
+                    Spacer()
+                    if end == 0 {
+                        Picker("时长", selection: $minutes) {
+                            ForEach([15, 25, 45], id: \.self) { Text("\($0) 分钟").tag($0) }
+                        }
+                    }
+                }
+                HStack {
+                    Text(seconds == 0 ? "休息一下" : String(format: "%02d:%02d", seconds / 60, seconds % 60))
+                        .font(.largeTitle.bold().monospacedDigit())
+                    Spacer()
+                    Button(end == 0 ? "开始" : "重置") {
+                        end = end == 0 ? Date.now.timeIntervalSince1970 + Double(minutes * 60) : 0
+                    }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+                }
+            }.padding(20).campusCard()
+        }
+    }
+}
+
+private struct MealDraw: View {
+    private let ideas = ["番茄鸡蛋面", "牛肉盖饭", "鲜虾馄饨", "蔬菜拌面", "香菇鸡肉饭", "麻辣烫", "素三鲜水饺"]
+    @State private var meal = ""
+    @State private var draws = 0
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 8) {
+                Label("今天吃什么", systemImage: "fork.knife").font(.headline)
+                Text(draws == 5 ? "隐藏签 · 约个饭搭子吧" : meal.isEmpty ? "随机抽一道菜" : meal)
+                    .foregroundStyle(.secondary).contentTransition(.opacity)
+            }
+            Spacer()
+            Button(draws == 0 ? "抽签" : "换一道") {
+                withAnimation(.easeOut(duration: 0.2)) {
+                    meal = ideas.filter { $0 != meal }.randomElement() ?? ideas[0]
+                    draws += 1
+                }
+            }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+        }.padding(20).campusCard()
+        .sensoryFeedback(.success, trigger: draws) { _, count in count == 5 }
     }
 }

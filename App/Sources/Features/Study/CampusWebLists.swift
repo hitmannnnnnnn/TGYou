@@ -14,9 +14,7 @@ struct StudyTodo: Decodable, Identifiable {
               url.query != nil, url.path != CampusWebLists.workList.path,
               url.path.range(of: #"/(work|task|intoexamorwork|active)(/|$)"#, options: [.regularExpression, .caseInsensitive]) != nil
         else { return nil }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
-        request.setValue("https://mooc1.chaoxing.com/mooc2/work/list", forHTTPHeaderField: "Referer")
-        return request
+        return URLRequest(url: url, cachePolicy: .reloadIgnoringLocalCacheData)
     }
 
 }
@@ -126,13 +124,7 @@ enum CampusWebLists {
         const workId=pick('taskrefid','workid','workrelationid','activeid');
         const id=workId ? JSON.stringify([pick('courseid'),pick('clazzid','classid'),workId]) : direct;
         if (!id) { failed=true; continue; }
-        const courseId=pick('courseid'), classId=pick('clazzid','classid'), enc=pick('enc_task','enc');
-        let detail=direct;
-        if (courseId && classId && workId && enc && (!direct || !new URL(direct).searchParams.has('enc'))) {
-          const query=new URLSearchParams({courseId,classId,cpi:pick('cpi'),workId,
-            answerId:pick('answerid','workanswerid'),ut:'s',enc});
-          detail='https://mooc1.chaoxing.com/mooc-ans/mooc2/work/task?'+query;
-        }
+        const detail=direct;
         const course=text.match(/《([^》]+)》/)?.[1] || '';
         let minutes=0;
         for(const m of left.matchAll(/(\d+(?:\.\d+)?)\s*(天|日|小时|时|分钟|分|秒)/g))
@@ -189,4 +181,60 @@ enum CampusWebLists {
       return items.size || (recognized && !incomplete) ? JSON.stringify([...items.values()]) : '';
     })()
     """#
+}
+
+/// 仅从当前课程页面取作业入口。汇总页的参数不能代替课程列表的授权。
+struct CourseWorkRoute {
+    let course: String
+    let group: String
+    let work: String
+
+    init?(_ id: String) {
+        guard let parts = try? JSONDecoder().decode([String].self, from: Data(id.utf8)),
+              parts.count == 3, parts.allSatisfy({ !$0.isEmpty && $0.count <= 32 &&
+                  $0.allSatisfy { $0.isASCII && $0.isNumber } }) else { return nil }
+        course = parts[0]
+        group = parts[1]
+        work = parts[2]
+    }
+
+    var entry: URL {
+        URL(string: "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=\(course)&clazzid=\(group)&ismooc2=1&v=2")!
+    }
+
+    func script(list: Bool) -> String {
+        #"""
+        (() => {
+          const courseId='\#(course)', classId='\#(group)', workId='\#(work)';
+          const field=k=>document.getElementById(k)?.value || document.querySelector('input[name="'+k+'"]')?.value || '';
+          const page=new URL(location.href).searchParams;
+          const cpi=field('cpi') || page.get('cpi');
+          const build=(path,args)=>'https://mooc1.chaoxing.com/'+path+'?'+new URLSearchParams(args);
+          if (!\#(list ? "true" : "false")) {
+            for(const el of document.querySelectorAll('a[href],iframe[src]')) {
+              let u; try {u=new URL(el.href||el.src)} catch {continue}
+              const q=u.searchParams;
+              if(u.origin==='https://mooc1.chaoxing.com' && u.pathname==='/mooc2/work/list' &&
+                 q.get('courseId')===courseId && q.get('classId')===classId && q.get('enc')) return u.href;
+            }
+            const enc=field('workEnc'), stuenc=field('enc'), t=field('t');
+            if(!cpi || !enc || !stuenc || !t) return '';
+            return build('mooc2/work/list',{courseId,classId,cpi,ut:'s',t,stuenc,enc});
+          }
+          for(const row of document.querySelectorAll('[data],a[href]')) {
+            const raw=row.getAttribute('data')||row.getAttribute('href');
+            if(!raw || /^javascript:/i.test(raw)) continue;
+            let u; try {u=new URL(raw.includes('?')?raw:'?'+raw,document.baseURI)} catch {continue}
+            const q=Object.fromEntries([...u.searchParams].map(([k,v])=>[k.toLowerCase(),v]));
+            if((q.taskrefid||q.workid||q.workrelationid)!==workId ||
+               (q.courseid||courseId)!==courseId || (q.clazzid||q.classid||classId)!==classId) continue;
+            if(u.origin==='https://mooc1.chaoxing.com' && u.pathname==='/mooc-ans/mooc2/work/task' &&
+               q.enc && q.workid===workId && q.courseid===courseId && q.classid===classId) return u.href;
+            if(q.enc_task && (q.cpi||cpi)) return build('mooc-ans/mooc2/work/task',
+              {courseId,classId,cpi:q.cpi||cpi,workId,answerId:q.answerid||q.workanswerid||'',ut:'s',enc:q.enc_task});
+          }
+          return '';
+        })()
+        """#
+    }
 }

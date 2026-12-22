@@ -30,6 +30,9 @@ final class CampusGridUITests: XCTestCase {
         XCTAssertTrue(laundry.isHittable)
         let target = laundry.frame
         friends.press(forDuration: 0.7, thenDragTo: laundry)
+        let done = app.buttons["campus.done"]
+        XCTAssertTrue(done.waitForExistence(timeout: 5))
+        done.tap()
         XCTAssertEqual(friends.frame.midX, target.midX, accuracy: 3)
         XCTAssertEqual(friends.frame.midY, target.midY, accuracy: 3)
         friends.tap()

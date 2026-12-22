@@ -18,10 +18,18 @@ struct HomeView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 14) {
-                    Text("校园信息")
+                    HStack {
+                        Text("校园信息")
                         .font(.largeTitle.bold())
                         .padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
+                        Spacer()
+                        if editing {
+                            Button("完成") { editing = false }
+                                .buttonStyle(.borderedProminent)
+                                .accessibilityIdentifier("campus.done")
+                        }
+                    }
                     agendaCard
                     powerCard
                     functionGrid
@@ -160,6 +168,9 @@ struct HomeView: View {
 
     @AppStorage("campus.grid.order.v1") private var savedOrder = ""
     @State private var selected: Int?
+    @State private var editing = false
+    @AppStorage("campus.grid.hidden.v1") private var hidden = 0
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @GestureState private var drag: GridDrag?
 
     private struct GridDrag {
@@ -206,22 +217,7 @@ struct HomeView: View {
                     let origin = order.firstIndex(of: id) ?? id
                     let lifted = drag?.id == id
                     let index = lifted ? origin : (preview.firstIndex(of: id) ?? origin)
-                    let item = Self.shortcuts[id]
-                    VStack(spacing: 8) {
-                        Image(systemName: item.icon)
-                            .font(.system(size: 36))
-                            .campusIcon(size: 44)
-                        Text(item.title)
-                            .font(.system(size: 17, weight: .semibold))
-                            .lineLimit(1)
-                            .minimumScaleFactor(0.8)
-                    }
-                    .padding(.horizontal, 4)
-                    .frame(width: step - 10, height: step - 10)
-                    .campusCard(radius: 18)
-                    .contentShape(Rectangle())
-                    .onTapGesture { selected = id }
-                    .simultaneousGesture(reorder(id, origin, step, order))
+                    tile(id, origin, index, step, order)
                     .scaleEffect(lifted ? 0.95 : 1)
                     .shadow(color: .black.opacity(lifted ? 0.24 : 0), radius: 8)
                     .offset(x: CGFloat(index % 3 - origin % 3) * step,
@@ -229,20 +225,76 @@ struct HomeView: View {
                     .animation(drag == nil ? nil : .snappy(duration: 0.2), value: index)
                     .offset(lifted ? (drag?.offset ?? .zero) : .zero)
                     .zIndex(lifted ? 1 : 0)
-                    .accessibilityElement(children: .ignore)
-                    .accessibilityLabel(item.title)
-                    .accessibilityIdentifier("campus.shortcut.\(id)")
-                    .accessibilityAddTraits(.isButton)
-                    .accessibilityAction { selected = id }
-                    .accessibilitySortPriority(Double(9 - index))
-                    .accessibilityAdjustableAction { direction in
-                        save(order, id, origin + (direction == .increment ? 1 : -1))
-                    }
+
                 }
             }
         }
         .aspectRatio(1, contentMode: .fit)
-        .sensoryFeedback(.selection, trigger: drag?.target)
+        .onChange(of: drag?.id) { _, id in
+            if id != nil { editing = true }
+        }
+        .sensoryFeedback(.impact(weight: .medium), trigger: editing) { _, new in new }
+        .onDisappear { editing = false }
+    }
+
+    @ViewBuilder private func tile(_ id: Int, _ origin: Int, _ index: Int,
+                                   _ step: CGFloat, _ order: [Int]) -> some View {
+        let item = Self.shortcuts[id]
+        let mask = 1 << id
+        if hidden & mask != 0 {
+            Button {
+                hidden &= ~mask
+            } label: {
+                VStack {
+                    Image(systemName: "plus").font(.title2)
+                    Text("恢复" + item.title).font(.caption)
+                }
+                .frame(width: step - 10, height: step - 10)
+                .background(.thinMaterial, in: RoundedRectangle(cornerRadius: 18))
+            }
+            .accessibilityIdentifier("campus.restore.\(id)")
+        } else {
+            VStack(spacing: 8) {
+                Image(systemName: item.icon)
+                    .font(.system(size: 36))
+                    .campusIcon(size: 44)
+                Text(item.title)
+                    .font(.system(size: 17, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .padding(.horizontal, 4)
+            .frame(width: step - 10, height: step - 10)
+            .campusCard(radius: 18)
+            .contentShape(Rectangle())
+            .onTapGesture { if !editing { selected = id } }
+            .simultaneousGesture(reorder(id, origin, step, order))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(item.title)
+            .accessibilityIdentifier("campus.shortcut.\(id)")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { if !editing { selected = id } }
+            .accessibilitySortPriority(Double(9 - index))
+            .accessibilityAdjustableAction { direction in
+                save(order, id, origin + (direction == .increment ? 1 : -1))
+            }
+            .overlay(alignment: .topTrailing) {
+                if editing {
+                    Button { hidden |= mask } label: {
+                        Image(systemName: "minus.circle.fill")
+                            .font(.title2).symbolRenderingMode(.palette)
+                            .foregroundStyle(Color.primary, Color(uiColor: .secondarySystemGroupedBackground))
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("移除" + item.title)
+                    .accessibilityIdentifier("campus.remove.\(id)")
+                    .offset(x: 12, y: -12)
+                }
+            }
+            .modifier(ShortcutWiggle(active: editing && !reduceMotion && drag?.id != id, seed: id))
+        }
     }
 
     private func save(_ order: [Int], _ id: Int, _ target: Int) {
@@ -322,5 +374,17 @@ enum CampusGrid {
         let x = min(2, max(0, col + delta.width / step))
         let y = min(2, max(0, row + delta.height / step))
         return (CGSize(width: (x-col)*step, height: (y-row)*step), Int(y.rounded())*3 + Int(x.rounded()))
+    }
+}
+
+private struct ShortcutWiggle: ViewModifier {
+    let active: Bool
+    let seed: Int
+
+    func body(content: Content) -> some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 30, paused: !active)) { tick in
+            let phase = tick.date.timeIntervalSinceReferenceDate * 32 + Double(seed) * 2.4
+            content.rotationEffect(.degrees(active ? sin(phase) * 1.35 : 0))
+        }
     }
 }

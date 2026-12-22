@@ -21,7 +21,9 @@ struct StudyTodoView: View {
                 } else {
                     ForEach(items) { item in
                         NavigationLink {
-                            if let request = item.request {
+                            if let route = CourseWorkRoute(item.id) {
+                                XuexitongView(taskRequest: URLRequest(url: route.entry), route: route)
+                            } else if let request = item.request {
                                 XuexitongView(taskRequest: request)
                             } else {
                                 ContentUnavailableView("作业链接不完整", systemImage: "link.badge.plus",
