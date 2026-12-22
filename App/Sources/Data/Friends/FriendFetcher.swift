@@ -8,7 +8,8 @@ import Foundation
 /// **URP 需要图形验证码**：第一次调用会因为没带验证码抛 `NEED_CAPTCHA`，
 /// 调用方要先 `fetchCaptcha` 取图给用户输入，再用 `captcha` 重试。
 ///
-/// 好友使用独立的临时会话，查询结束即清除。\nenum FriendFetcher {
+/// 好友使用独立的临时会话，查询结束即清除。
+enum FriendFetcher {
 
     enum FetchError: LocalizedError, Equatable {
         case needsCaptcha
