@@ -59,13 +59,15 @@ struct DemoSchedule: View {
 
 struct DemoDiscover: View {
     let session: DemoSession
+    @Environment(AppModel.self) private var model
     @State private var duration = 25
     var body: some View {
         List {
+            let titles = session.liveSchool ? model.currentCourses.map { $0.name } : session.courses
             NavigationLink("本周课程统计") {
                 List {
-                    LabeledContent("课程", value: "\(session.courses.count) 门")
-                    ForEach(session.courses, id: \.self) { Text($0) }
+                    LabeledContent("课程", value: "\(titles.count) 门")
+                    ForEach(titles.indices, id: \.self) { Text(titles[$0]) }
                 }.navigationTitle("课程统计")
             }
             Section("专注计时") {

@@ -32,6 +32,7 @@ struct HomeView: View {
                         }
                     }
                     if let previewSession {
+                        if previewSession.liveSchool { agendaCard }
                         DemoCards(session: previewSession)
                     } else {
                         agendaCard
@@ -48,7 +49,7 @@ struct HomeView: View {
             .scrollDisabled(drag != nil)
             .navigationDestination(item: $selected) { id in
                 Group {
-                    if let previewSession {
+                    if let previewSession, !previewSession.usesSchool(id) {
                         DemoService(id: id, session: previewSession)
                             .navigationTitle(Self.shortcuts[id].title)
                     } else {

@@ -8,6 +8,13 @@ final class DemoSessionTests: XCTestCase {
         XCTAssertEqual(DemoRoute.resolve("other", "CampusDemo"), .school)
     }
 
+    func testOnlyAcademicShortcutsUseSchool() {
+        let mixed = DemoSession(liveSchool: true)
+        let offline = DemoSession()
+        XCTAssertEqual((0...8).filter { mixed.usesSchool($0) }, [0, 6, 7])
+        XCTAssertFalse((0...8).contains { offline.usesSchool($0) })
+    }
+
     func testSyntheticSessionIsolation() {
         let a = DemoSession()
         a.booking = "示例座位"

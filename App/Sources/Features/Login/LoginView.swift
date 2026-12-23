@@ -9,6 +9,8 @@ struct LoginView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsPassword = false
     @State private var demo = false
+    @State private var sampleServices = false
+    @AppStorage("demo.sampleServices") private var savedSampleServices = false
     @State private var demoError = false
     @State private var recovering = false
     private enum Field { case account, password }
@@ -38,6 +40,7 @@ struct LoginView: View {
             return
         case .school: break
         }
+        savedSampleServices = sampleServices
         model.login(account: account, password: password,
                     baseUrl: schoolPresets.first?.baseUrl ?? TGYouDefaults.defaultBaseURL)
     }
@@ -108,6 +111,13 @@ struct LoginView: View {
                             .stroke(theme.accent.opacity(focus == nil ? 0.1 : 0.6), lineWidth: 1)
                     }
                     .shadow(color: theme.accent.opacity(0.07), radius: 14, y: 7)
+                    Toggle("其他服务使用演示数据", isOn: $sampleServices)
+                        .disabled(busy)
+                        .accessibilityIdentifier("demo.services")
+                    if sampleServices {
+                        Text("使用真实教务账号查询课表、空教室、考试和成绩。其他服务仅模拟，不会产生真实订单。")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
                     Button("忘记密码") {
                         focus = nil
                         showsPassword = false

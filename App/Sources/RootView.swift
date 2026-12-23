@@ -3,6 +3,7 @@ import UIKit
 
 /// 顶层容器：未登录显示登录页，已登录显示课表；验证码用 sheet 呈现。
 struct RootView: View {
+    @AppStorage("demo.sampleServices") private var sampleServices = false
     @State private var opening = true
     @State private var revealing = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -19,7 +20,11 @@ struct RootView: View {
                 if !model.welcome.completed {
                     WelcomeView(visible: !showingLaunch)
                 } else if model.isLoggedIn {
-                    MainTabView(launchComplete: !showingLaunch)
+                    if sampleServices {
+                        DemoCampus(liveSchool: true)
+                    } else {
+                        MainTabView(launchComplete: !showingLaunch)
+                    }
                 } else {
                     LoginView()
                 }
