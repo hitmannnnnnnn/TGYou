@@ -1,5 +1,11 @@
 # HANDOVER.md
 
+## 2026-12-14 个人真机开发签名
+
+用户当前只做个人真机开发，暂停分发、TestFlight 和上架。Apple Development 证书及 TGYou Development、TGYou Widget Development 两份开发描述文件已签发，到期日为 2027-12-14。原证书保留。Windows 当前用户个人证书库已通过随机消息签名验签。两份描述文件通过 CMS 签名、证书、应用 ID、开发权限、共享组和同一台设备匹配检查。
+
+本机私有目录为 `%LOCALAPPDATA%\TGYou\Development`，内含 Windows 当前用户加密的密钥、证书、描述文件、校验脚本和开发用 xcconfig。不得提交或上传签名材料。配置未在 Xcode 运行验证。当前 GitHub 工作流仍生成未签名包，旧版 IPA 使用旧 ID，不能直接沿用。后续需从 d892a59 或更新源码重新构建，验证主应用、Widget 和内嵌动态库签名，再于已登记的手机实测共享容器。勿将证书校验当作安装成功。
+
 ## 2026-12-14 正式应用身份（覆盖下文旧签名约定）
 
 Apple 已注册 com.hitman.tgyou 和 com.hitman.tgyou.widget，两个 App ID 均保存了 group.com.hitman.tgyou 绑定。App Store Connect 已建 TGYou（iOS、简体中文、SKU TGYou-iOS），1.0 准备提交。工程版本仍为 2.1.87，发布前对齐。未提交审核。原无签名工作流不能验证签名权限。
