@@ -47,7 +47,7 @@ struct PowerView: View {
             Text("请确认已安装企业微信，再从工作台进入校园一卡通。")
         }
         .toolbar {
-            if !model.config.ready {
+            if !model.config.account.isEmpty && !model.config.ready {
                 ToolbarItem(placement: .topBarLeading) { paymentButton }
             }
             if !model.config.account.isEmpty {
