@@ -8,6 +8,8 @@ struct LoginView: View {
     @State private var password: String = ""
     @Environment(\.scenePhase) private var scenePhase
     @State private var showsPassword = false
+    @State private var demo = false
+    @State private var demoError = false
     @State private var recovering = false
     private enum Field { case account, password }
     @FocusState private var focus: Field?
@@ -25,6 +27,17 @@ struct LoginView: View {
         guard canLogin else { return }
         showsPassword = false
         focus = nil
+        switch DemoRoute.resolve(account, password) {
+        case .preview:
+            password = ""
+            account = ""
+            demo = true
+            return
+        case .invalid:
+            demoError = true
+            return
+        case .school: break
+        }
         model.login(account: account, password: password,
                     baseUrl: schoolPresets.first?.baseUrl ?? TGYouDefaults.defaultBaseURL)
     }
@@ -133,6 +146,10 @@ struct LoginView: View {
             if phase != .active { showsPassword = false }
         }
         .sheet(isPresented: $recovering) { PasswordRecoveryView() }
+        .fullScreenCover(isPresented: $demo) { DemoCampus() }
+        .alert("演示密码不正确", isPresented: $demoError) {
+            Button("确定", role: .cancel) {}
+        }
         .scrollDismissesKeyboard(.interactively)
     }
 }

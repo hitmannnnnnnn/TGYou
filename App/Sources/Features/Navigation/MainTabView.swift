@@ -297,7 +297,7 @@ private struct FocusClock: View {
     }
 }
 
-private struct MealDraw: View {
+struct MealDraw: View {
     private let ideas = ["番茄鸡蛋面", "牛肉盖饭", "鲜虾馄饨", "蔬菜拌面", "香菇鸡肉饭", "麻辣烫", "素三鲜水饺"]
     @State private var meal = ""
     @State private var draws = 0

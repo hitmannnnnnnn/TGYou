@@ -7,6 +7,7 @@ import UIKit
 /// 每张卡点进去才展开细节。所有数字都来自本机已有数据源，
 /// 拿不到就明说（例如没绑定电费房间时写「未绑定」，不显示 0 度冒充）。
 struct HomeView: View {
+    var previewSession: DemoSession? = nil
     @Environment(AppModel.self) private var model
 
     @State private var power = PowerConfig()
@@ -30,8 +31,12 @@ struct HomeView: View {
                                 .accessibilityIdentifier("campus.done")
                         }
                     }
-                    agendaCard
-                    powerCard
+                    if let previewSession {
+                        DemoCards(session: previewSession)
+                    } else {
+                        agendaCard
+                        powerCard
+                    }
                     functionGrid
                 }
                 .padding(.horizontal, 16)
@@ -42,10 +47,17 @@ struct HomeView: View {
             .toolbar(.hidden, for: .navigationBar)
             .scrollDisabled(drag != nil)
             .navigationDestination(item: $selected) { id in
-                destination(id).toolbar(.visible, for: .navigationBar)
+                Group {
+                    if let previewSession {
+                        DemoService(id: id, session: previewSession)
+                            .navigationTitle(Self.shortcuts[id].title)
+                    } else {
+                        destination(id)
+                    }
+                }.toolbar(.visible, for: .navigationBar)
             }
-            .onAppear { power = PowerStore().load(); now = Date() }
-            .onReceive(ticker) { now = $0; power = PowerStore().load() }
+            .onAppear { guard previewSession == nil else { return }; power = PowerStore().load(); now = Date() }
+            .onReceive(ticker) { now = $0; guard previewSession == nil else { return }; power = PowerStore().load() }
         }
     }
 
@@ -167,13 +179,25 @@ struct HomeView: View {
 
     // MARK: - 功能格子
 
-    @AppStorage("campus.grid.order.v1") private var savedOrder = ""
+    @AppStorage("campus.grid.order.v1") private var storedOrder = ""
+    private var savedOrder: String {
+        get { previewSession?.order ?? storedOrder }
+        nonmutating set {
+            if let previewSession { previewSession.order = newValue } else { storedOrder = newValue }
+        }
+    }
     @State private var selected: Int?
     @State private var editing = false
     @State private var wiggleAngle = 0.0
     @Environment(\.scenePhase) private var scenePhase
     private var animatingGrid: Bool { editing && !reduceMotion && scenePhase == .active }
-    @AppStorage("campus.grid.hidden.v1") private var hidden = 0
+    @AppStorage("campus.grid.hidden.v1") private var storedHidden = 0
+    private var hidden: Int {
+        get { previewSession?.hidden ?? storedHidden }
+        nonmutating set {
+            if let previewSession { previewSession.hidden = newValue } else { storedHidden = newValue }
+        }
+    }
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var drag: GridDrag?
 
