@@ -2,9 +2,21 @@ import XCTest
 
 final class CampusGridUITests: XCTestCase {
     @MainActor
-    func testPowerPaymentInstructionsAndCancel() {
+    func testLoginHidesPayment() {
         let app = XCUIApplication()
         app.launchArguments = ["-testCampusGrid"]
+        app.launch()
+        let card = app.buttons["home.power"]
+        XCTAssertTrue(card.waitForExistence(timeout: 20))
+        card.tap()
+        XCTAssertTrue(app.textFields["学号"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["power.payment"].exists)
+    }
+
+    @MainActor
+    func testPowerPaymentInstructionsAndCancel() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-testCampusGrid", "-testPowerBinding"]
         app.launch()
         let card = app.buttons["home.power"]
         XCTAssertTrue(card.waitForExistence(timeout: 20))

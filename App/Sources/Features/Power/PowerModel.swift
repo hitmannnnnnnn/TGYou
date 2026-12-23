@@ -32,8 +32,20 @@ final class PowerModel {
     init(store: PowerStore = PowerStore(), historyStore: PowerHistoryStore = PowerHistoryStore()) {
         self.store = store
         self.historyStore = historyStore
-        self.config = store.load()
+        self.config = Self.loadConfig(store)
         self.history = historyStore.load()
+    }
+
+    private static func loadConfig(_ store: PowerStore) -> PowerConfig {
+        #if DEBUG && targetEnvironment(simulator)
+        // 合成界面测试状态，仅在内存中模拟未绑定的账号。
+        if ProcessInfo.processInfo.arguments.contains("-testPowerBinding") {
+            var config = PowerConfig()
+            config.account = "UITest"
+            return config
+        }
+        #endif
+        return store.load()
     }
 
     // MARK: - 趋势（由 `history` 推出来，不落盘）
@@ -194,7 +206,7 @@ final class PowerModel {
 
     func refreshIfDue(now: Date = Date()) async {
         guard !isWorking, !Self.reading else { return }
-        config = store.load()
+        config = Self.loadConfig(store)
         history = historyStore.load()
         guard config.bound, Self.shouldRefresh(lastRead: config.meterAt, now: now),
               now.timeIntervalSince(Self.lastAutoAttempt) >= 3600 else { return }
