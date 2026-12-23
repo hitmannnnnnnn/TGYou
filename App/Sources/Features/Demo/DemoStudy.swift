@@ -10,31 +10,7 @@ struct DemoSchedule: View {
         List {
             Stepper("第 \(week) 周", value: $week, in: 1...18)
             ForEach(session.courses.indices, id: \.self) { i in
-                let name = session.courses[i]
-                let key = "\(week)/\(name)"
-                NavigationLink {
-                    Form {
-                        Text("第 \(week) 周 · 示例教学楼 A\(201+i)")
-                        if friend == nil {
-                            TextField("课程笔记", text: $session.notes[name, default: ""], axis: .vertical)
-                            Button(session.skipped.contains(key) ? "恢复本周课程" : "本周停课") {
-                                if session.skipped.contains(key) { session.skipped.remove(key) }
-                                else { session.skipped.insert(key) }
-                            }
-                        }
-                    }.navigationTitle(name)
-                } label: {
-                    VStack(alignment: .leading) {
-                        Text(name).font(.headline)
-                        if friend == nil && session.skipped.contains(key) {
-                            Text("本周停课")
-                        } else {
-                            let offset = friend == nil ? 0 : 2
-                            Text("周\(["一","二","三","四","五"][(i+offset)%5]) · \(i%2 == 0 ? "08:20" : "10:20") · A\(201+i)")
-                                .foregroundStyle(.secondary)
-                        }
-                    }
-                }
+                courseRow(i)
             }
             if friend == nil {
                 Section("添加课程") {
@@ -47,6 +23,37 @@ struct DemoSchedule: View {
                 }
             }
         }.navigationTitle(friend ?? "日程表")
+    }
+
+    private func courseRow(_ i: Int) -> some View {
+        let name = session.courses[i]
+        let key = "\(week)/\(name)"
+        let days = ["一", "二", "三", "四", "五"]
+        let day = days[(i + (friend == nil ? 0 : 2)) % 5]
+        let time = i.isMultiple(of: 2) ? "08:20" : "10:20"
+        let note = Binding<String>(get: { session.notes[name] ?? "" }, set: { session.notes[name] = $0 })
+        return NavigationLink {
+            Form {
+                Text("第 \(week) 周 · 示例教学楼 A\(201+i)")
+                if friend == nil {
+                    TextField("课程笔记", text: note, axis: .vertical)
+                    Button(session.skipped.contains(key) ? "恢复本周课程" : "本周停课") {
+                        if session.skipped.contains(key) { session.skipped.remove(key) }
+                        else { session.skipped.insert(key) }
+                    }
+                }
+            }.navigationTitle(name)
+        } label: {
+            VStack(alignment: .leading) {
+                Text(name).font(.headline)
+                if friend == nil && session.skipped.contains(key) {
+                    Text("本周停课")
+                } else {
+                    Text("周\(day) · \(time) · A\(201 + i)")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
     }
 }
 
