@@ -175,7 +175,7 @@ struct HomeView: View {
     private var animatingGrid: Bool { editing && !reduceMotion && scenePhase == .active }
     @AppStorage("campus.grid.hidden.v1") private var hidden = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @GestureState private var drag: GridDrag?
+    @State private var drag: GridDrag?
 
     private struct GridDrag {
         let id: Int
@@ -250,9 +250,9 @@ struct HomeView: View {
             }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { editing = false }
+            if phase != .active { drag = nil; editing = false }
         }
-        .onDisappear { editing = false }
+        .onDisappear { drag = nil; editing = false }
     }
 
     @ViewBuilder private func tile(_ id: Int, _ origin: Int, _ index: Int,
@@ -287,8 +287,19 @@ struct HomeView: View {
             .rotationEffect(.degrees(animatingGrid && drag?.id != id ? wiggleAngle : 0))
             .animation(nil, value: animatingGrid)
             .contentShape(Rectangle())
-            .onTapGesture { if !editing { selected = id } }
-            .simultaneousGesture(reorder(id, origin, step, order))
+            .overlay {
+                ShortcutTouchSurface(tap: { if !editing { selected = id } }) { delta, finished in
+                    if let delta {
+                        let point = CampusGrid.position(origin, delta, step)
+                        if finished {
+                            if drag?.id == id { save(order, id, point.target) }
+                        } else {
+                            drag = GridDrag(id: id, offset: point.offset, target: point.target)
+                        }
+                    }
+                    if finished && drag?.id == id { drag = nil }
+                }
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(item.title)
             .accessibilityIdentifier("campus.shortcut.\(id)")
@@ -318,21 +329,6 @@ struct HomeView: View {
 
     private func save(_ order: [Int], _ id: Int, _ target: Int) {
         savedOrder = CampusGrid.move(order, id, to: target).map(String.init).joined(separator: ",")
-    }
-
-    private func reorder(_ id: Int, _ origin: Int, _ step: CGFloat, _ order: [Int]) -> some Gesture {
-        LongPressGesture(minimumDuration: 0.38, maximumDistance: 12)
-            .sequenced(before: DragGesture(minimumDistance: 0, coordinateSpace: .global))
-            .updating($drag) { value, state, _ in
-                guard case .second(true, let movement) = value else { return }
-                let delta = movement?.translation ?? .zero
-                let point = CampusGrid.position(origin, delta, step)
-                state = GridDrag(id: id, offset: point.offset, target: point.target)
-            }
-            .onEnded { value in
-                guard case .second(true, let movement?) = value else { return }
-                save(order, id, CampusGrid.position(origin, movement.translation, step).target)
-            }
     }
 
     // MARK: - 工具
@@ -393,5 +389,55 @@ enum CampusGrid {
         let x = min(2, max(0, col + delta.width / step))
         let y = min(2, max(0, row + delta.height / step))
         return (CGSize(width: (x-col)*step, height: (y-row)*step), Int(y.rounded())*3 + Int(x.rounded()))
+    }
+}
+
+/// 普通滑动交给首页滚动视图。长按成立后才开始跟踪位移。
+private struct ShortcutTouchSurface: UIViewRepresentable {
+    let tap: () -> Void
+    let update: (CGSize?, Bool) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        let press = UILongPressGestureRecognizer(target: context.coordinator,
+                                                 action: #selector(Coordinator.handle(_:)))
+        press.minimumPressDuration = 0.38
+        press.allowableMovement = 10
+        let tap = UITapGestureRecognizer(target: context.coordinator, action: #selector(Coordinator.openTile))
+        tap.require(toFail: press)
+        view.addGestureRecognizer(tap)
+        view.addGestureRecognizer(press)
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) {
+        context.coordinator.surface = self
+    }
+
+    @MainActor final class Coordinator: NSObject {
+        var surface: ShortcutTouchSurface
+        private var start: CGPoint?
+
+        init(_ surface: ShortcutTouchSurface) { self.surface = surface }
+        @objc func openTile() { surface.tap() }
+
+        @objc func handle(_ press: UILongPressGestureRecognizer) {
+            let point = press.location(in: nil)
+            switch press.state {
+            case .began:
+                start = point
+                surface.update(.zero, false)
+            case .changed, .ended:
+                guard let origin = start else { return }
+                let ended = press.state == .ended
+                if ended { start = nil }
+                surface.update(CGSize(width: point.x - origin.x, height: point.y - origin.y), ended)
+            case .cancelled, .failed:
+                if start != nil { start = nil; surface.update(nil, true) }
+            default: break
+            }
+        }
     }
 }
