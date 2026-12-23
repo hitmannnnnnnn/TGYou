@@ -67,6 +67,7 @@ struct DemoCampus: View {
                     .tabItem { Label("我的", systemImage: "person.crop.circle") }
             }
         }
+        .id(ObjectIdentifier(session))
         .environment(\.campusTheme, session.theme)
         .preferredColorScheme(session.theme.colorScheme)
         .tint(session.theme.accent)

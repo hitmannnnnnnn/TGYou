@@ -66,7 +66,7 @@ struct DemoDiscover: View {
                     ForEach([15,25,45], id: \.self) { Text("\($0)") }
                 }.pickerStyle(.segmented).disabled(session.focusEnd != nil)
                 if let until = session.focusEnd {
-                    Text(timerInterval: Date.now...max(Date.now.addingTimeInterval(1), until), countsDown: true)
+                    Text(timerInterval: until.addingTimeInterval(-Double(duration) * 60)...until, countsDown: true)
                         .font(.largeTitle.monospacedDigit())
                     Button("重置") { session.focusEnd = nil }
                 } else {
