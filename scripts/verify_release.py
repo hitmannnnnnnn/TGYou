@@ -37,6 +37,10 @@ for obj, ident in [(app, base), (app/"PlugIns/TGYouWidget.appex", base+".widget"
     print("验证通过", ident, info["CFBundleShortVersionString"], version)
 frameworks = list((app/"Frameworks").glob("PyExt*.framework"))
 check(len(frameworks)==66 and (app/"Frameworks/PyExtmath.framework/PyExtmath").is_file(), "扩展")
+for fw in frameworks:
+    manifest = fw/"PrivacyInfo.xcprivacy"
+    check(manifest.is_file() and plistlib.loads(manifest.read_bytes()).get("NSPrivacyTracking") is False,
+          "隐私清单 "+fw.name)
 check(not list(app.rglob("*.so")) and not list(app.rglob("*-sim")), "残留扩展")
 for obj in [app, app/"PlugIns/TGYouWidget.appex", app/"Frameworks/Python.framework", *frameworks]:
     binary = obj/load(obj/"Info.plist")["CFBundleExecutable"]

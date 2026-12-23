@@ -28,6 +28,9 @@ for p in mods:
               CFBundlePackageType="FMWK",CFBundleVersion="1",CFBundleShortVersionString="1.0",
               CFBundleSupportedPlatforms=["iPhoneOS"],MinimumOSVersion="17.0",CFBundleInfoDictionaryVersion="6.0")
     (fw/"Info.plist").write_bytes(plistlib.dumps(info))
+    privacy = dict(NSPrivacyTracking=False, NSPrivacyTrackingDomains=[], NSPrivacyCollectedDataTypes=[],
+                   NSPrivacyAccessedAPITypes=[])
+    (fw/"PrivacyInfo.xcprivacy").write_bytes(plistlib.dumps(privacy))
     entries.append(f"      - framework: {fw}\n        embed: true\n        codeSign: true\n        link: false\n")
 marker="      - framework: Frameworks/Python.xcframework"
 check(source.count(marker)==1)
