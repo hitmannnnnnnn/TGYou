@@ -55,35 +55,35 @@ enum DemoRoute: Equatable {
 
 struct DemoCampus: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(AppModel.self) private var model
-    @Environment(\.scenePhase) private var scenePhase
+    var launchComplete = true
     @State private var session: DemoSession
 
-    init(liveSchool: Bool = false) {
+    init(liveSchool: Bool = false, launchComplete: Bool = true) {
+        self.launchComplete = launchComplete
         _session = State(initialValue: DemoSession(liveSchool: liveSchool))
     }
 
     var body: some View {
+        if session.liveSchool {
+            MainTabView(launchComplete: launchComplete, previewSession: session)
+        } else {
+            offlineTabs
+        }
+    }
+
+    private var offlineTabs: some View {
         VStack(spacing: 0) {
             HStack {
-                Label(session.liveSchool ? "真实教务 · 其他服务模拟" : "演示账号 · 仅本机模拟", systemImage: "person.crop.circle")
+                Label("演示账号 · 仅本机模拟", systemImage: "person.crop.circle")
                     .font(.subheadline.bold())
                 Spacer()
-                Button(session.liveSchool ? "退出登录" : "退出演示") {
-                    if session.liveSchool { model.signOut() } else { dismiss() }
-                }.frame(minHeight: 44)
+                Button("退出演示") { dismiss() }.frame(minHeight: 44)
                     .accessibilityIdentifier("demo.exit")
             }.padding(.horizontal).background(.thinMaterial)
             TabView {
                 HomeView(previewSession: session)
                     .tabItem { Label("校园信息", systemImage: "house") }
-                Group {
-                    if session.liveSchool {
-                        ScheduleView()
-                    } else {
-                        NavigationStack { DemoSchedule(session: session) }
-                    }
-                }
+                NavigationStack { DemoSchedule(session: session) }
                     .tabItem { Label("日程表", systemImage: "calendar") }
                 NavigationStack { DemoDiscover(session: session) }
                     .tabItem { Label("发现", systemImage: "sparkles") }
@@ -92,13 +92,6 @@ struct DemoCampus: View {
             }
         }
         .id(ObjectIdentifier(session))
-        .task(id: session.liveSchool && scenePhase == .active) {
-            guard session.liveSchool, scenePhase == .active else { return }
-            while !Task.isCancelled {
-                do { try await Task.sleep(for: .seconds(60)) } catch { return }
-                await model.refreshSessionIfDue()
-            }
-        }
         .environment(\.campusTheme, session.theme)
         .preferredColorScheme(session.theme.colorScheme)
         .tint(session.theme.accent)
@@ -108,7 +101,7 @@ struct DemoCampus: View {
         @Bindable var data = session
         return Form {
             Section("演示账号") {
-                Text(session.liveSchool ? "教务使用真实账号。重置只清除模拟服务数据。" : "全部数据为虚构示例。退出后清空，不会产生真实预约、支付或通知。")
+                Text("全部数据为虚构示例。退出后清空，不会产生真实预约、支付或通知。")
                 Button("重置演示数据") { session = DemoSession(liveSchool: session.liveSchool) }
             }
             Section("上课提醒") {
@@ -121,7 +114,7 @@ struct DemoCampus: View {
             Picker("外观", selection: $data.theme) {
                 ForEach(AppTheme.allCases) { Text($0.label).tag($0) }
             }
-            LabeledContent("运行环境", value: session.liveSchool ? "真实教务与模拟服务" : "离线演示")
+            LabeledContent("运行环境", value: "离线演示")
             LabeledContent("作者", value: "Hitman")
         }.navigationTitle("我的")
     }
@@ -153,7 +146,7 @@ struct DemoCards: View {
     }
 }
 
-private struct DemoPower: View {
+struct DemoPower: View {
     @Bindable var session: DemoSession
     @State private var guide = false
     var body: some View {

@@ -89,7 +89,7 @@ struct DemoDiscover: View {
     }
 }
 
-private struct DemoCatalog: View {
+struct DemoCatalog: View {
     @State private var query = ""
     var body: some View {
         List(["示例工科大学","示例师范大学"].filter { query.isEmpty || $0.contains(query) }, id: \.self) { name in

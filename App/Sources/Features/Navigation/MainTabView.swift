@@ -10,12 +10,12 @@ struct MainTabView: View {
 
     /// 保持其他页面的既有Tab标识。
     @State private var selection = 0
-    @State private var power = PowerModel()
+    var previewSession: DemoSession? = nil
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         TabView(selection: $selection) {
-            HomeView()
+            HomeView(previewSession: previewSession)
                 .tabItem { Label("校园信息", systemImage: "house") }
                 .tag(0)
 
@@ -24,11 +24,11 @@ struct MainTabView: View {
                 .tabItem { Label("日程表", systemImage: "calendar") }
                 .tag(2)
 
-            DiscoverView()
+            DiscoverView(simulated: previewSession != nil)
                 .tabItem { Label("发现", systemImage: "sparkles") }
                 .tag(3)
 
-            ProfileView()
+            ProfileView(previewSession: previewSession)
                 .tabItem { Label("我的", systemImage: "person.crop.circle") }
                 .tag(4)
         }
@@ -42,7 +42,8 @@ struct MainTabView: View {
             }
         }
         .task(id: launchComplete && scenePhase == .active) {
-            guard launchComplete, scenePhase == .active else { return }
+            guard previewSession == nil, launchComplete, scenePhase == .active else { return }
+            let power = PowerModel()
             while !Task.isCancelled {
                 await power.refreshIfDue()
                 do { try await Task.sleep(for: .seconds(60)) } catch { break }
@@ -52,6 +53,7 @@ struct MainTabView: View {
 }
 
 struct DiscoverView: View {
+    var simulated = false
     @Environment(\.campusTheme) private var theme
 
     @Environment(AppModel.self) private var model
@@ -65,9 +67,15 @@ struct DiscoverView: View {
                     FocusClock()
                     MealDraw()
                     group("学习工具") {
-                        row("学习通", "课程与通知", "graduationcap") { XuexitongView() }
+                        row("学习通", "课程与通知", "graduationcap") {
+                            if simulated { DemoAssignments().navigationTitle("学习通作业 · 模拟").campusPage() }
+                            else { XuexitongView() }
+                        }
                         divider
-                        row("考研院校库", "院校与专业", "books.vertical") { KaoyanView() }
+                        row("考研院校库", "院校与专业", "books.vertical") {
+                            if simulated { DemoCatalog().navigationTitle("考研院校库 · 模拟").campusPage() }
+                            else { KaoyanView() }
+                        }
                     }
                 }
                 .padding(.horizontal, 16)
@@ -146,6 +154,7 @@ struct DiscoverView: View {
 
 /// 我的：账户信息、同步、提醒、退出。
 struct ProfileView: View {
+    var previewSession: DemoSession? = nil
     @Environment(AppModel.self) private var model
 
 
@@ -181,17 +190,26 @@ struct ProfileView: View {
                 }
                 .listRowBackground(CampusRowBackground())
 
-                Section("上课提醒") {
+                Section(previewSession == nil ? "上课提醒" : "上课提醒 · 模拟") {
                     NavigationLink {
-                        UpcomingRemindersView()
+                        if let previewSession {
+                            List {
+                                if previewSession.reminder {
+                                    ForEach(model.currentCourses.indices, id: \.self) { index in
+                                        Text(model.currentCourses[index].name + " · 提前" + String(previewSession.minutes) + "分钟")
+                                    }
+                                } else { Text("未开启上课提醒") }
+                            }.campusPage().navigationTitle("提醒预览 · 模拟")
+                        } else { UpcomingRemindersView() }
                     } label: {
                         Label("即将提醒", systemImage: "bell.badge")
                     }
                     Toggle(
                         "开启上课提醒",
                         isOn: Binding(
-                            get: { model.settings.classReminderEnabled },
+                            get: { previewSession?.reminder ?? model.settings.classReminderEnabled },
                             set: { newValue in
+                                if let previewSession { previewSession.reminder = newValue; return }
                                 model.updateSettings { $0.classReminderEnabled = newValue }
                                 if newValue {
                                     Task {
@@ -205,10 +223,11 @@ struct ProfileView: View {
                         )
                     )
                     Stepper(
-                        "课前提前：\(model.settings.classReminderAdvanceMinutes) 分钟",
+                        "课前提前：\(previewSession?.minutes ?? model.settings.classReminderAdvanceMinutes) 分钟",
                         value: Binding(
-                            get: { model.settings.classReminderAdvanceMinutes },
+                            get: { previewSession?.minutes ?? model.settings.classReminderAdvanceMinutes },
                             set: { newValue in
+                                if let previewSession { previewSession.minutes = newValue; return }
                                 model.updateSettings { $0.classReminderAdvanceMinutes = newValue }
                                 Task { await model.rescheduleReminders() }
                             }
@@ -216,7 +235,7 @@ struct ProfileView: View {
                         in: 0...60,
                         step: 5
                     )
-                    .disabled(!model.settings.classReminderEnabled)
+                    .disabled(!(previewSession?.reminder ?? model.settings.classReminderEnabled))
                 }
                 .listRowBackground(CampusRowBackground())
 
@@ -252,7 +271,7 @@ struct ProfileView: View {
 
                 Section {
                     NavigationLink {
-                        AboutAppView()
+                        AboutAppView(simulated: previewSession != nil)
                     } label: {
                         Label("关于此应用", systemImage: "info.circle")
                     }

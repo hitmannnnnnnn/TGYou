@@ -21,7 +21,7 @@ struct RootView: View {
                     WelcomeView(visible: !showingLaunch)
                 } else if model.isLoggedIn {
                     if sampleServices {
-                        DemoCampus(liveSchool: true)
+                        DemoCampus(liveSchool: true, launchComplete: !showingLaunch)
                     } else {
                         MainTabView(launchComplete: !showingLaunch)
                     }

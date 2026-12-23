@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct AboutAppView: View {
+    var simulated = false
     @Environment(AppModel.self) private var model
     @State private var confirmingSignOut = false
 
@@ -11,14 +12,16 @@ struct AboutAppView: View {
                 LabeledContent("版本号", value: AppInfo.displayVersion)
             }
             .listRowBackground(CampusRowBackground())
-            Section("数据") {
-                NavigationLink {
-                    BackupView()
-                } label: {
-                    Label("备份与恢复", systemImage: "externaldrive")
+            if !simulated {
+                Section("数据") {
+                    NavigationLink {
+                        BackupView()
+                    } label: {
+                        Label("备份与恢复", systemImage: "externaldrive")
+                    }
                 }
+                .listRowBackground(CampusRowBackground())
             }
-            .listRowBackground(CampusRowBackground())
             Section {
                 DisclosureGroup {
                     Link("XDYou · BenderBlog", destination: URL(string: "https://github.com/BenderBlog/traintime_pda")!)

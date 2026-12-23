@@ -25,14 +25,18 @@ struct HomeView: View {
                         .padding(.bottom, 4)
                         .accessibilityAddTraits(.isHeader)
                         Spacer()
+                        if previewSession?.liveSchool == true && !editing {
+                            Text("服务模拟").font(.caption.weight(.medium))
+                                .foregroundStyle(.secondary).lineLimit(1)
+                                .accessibilityLabel("真实教务，其他服务模拟")
+                        }
                         if editing {
                             Button("完成") { editing = false }
                                 .buttonStyle(.borderedProminent)
                                 .accessibilityIdentifier("campus.done")
                         }
                     }
-                    if let previewSession {
-                        if previewSession.liveSchool { agendaCard }
+                    if let previewSession, !previewSession.liveSchool {
                         DemoCards(session: previewSession)
                     } else {
                         agendaCard
@@ -49,9 +53,12 @@ struct HomeView: View {
             .scrollDisabled(drag != nil)
             .navigationDestination(item: $selected) { id in
                 Group {
-                    if let previewSession, !previewSession.usesSchool(id) {
+                    if let previewSession, id == Self.powerDestination {
+                        DemoPower(session: previewSession).campusPage()
+                    } else if let previewSession, Self.shortcuts.indices.contains(id), !previewSession.usesSchool(id) {
                         DemoService(id: id, session: previewSession)
-                            .navigationTitle(Self.shortcuts[id].title)
+                            .navigationTitle(Self.shortcuts[id].title + (previewSession.liveSchool ? " · 模拟" : ""))
+                            .campusPage()
                     } else {
                         destination(id)
                     }
@@ -156,11 +163,11 @@ struct HomeView: View {
                     .font(.largeTitle)
                     .campusIcon(size: 46)
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(power.battery.isEmpty ? "未读取电费" : "余额 \(power.battery)")
+                    Text(previewSession.map { $0.dorm.hasSuffix("A") ? "余额 86" : "余额 42" } ?? (power.battery.isEmpty ? "未读取电费" : "余额 \(power.battery)"))
                         .font(.title3.weight(.semibold))
-                    Text(power.meterAt > 0
+                    Text(previewSession.map { $0.dorm + " · 模拟数据" } ?? (power.meterAt > 0
                          ? "最后一次读表：\(Self.dayText(power.meterAt))"
-                         : (power.bound ? "点进去刷新一次" : "还没绑定宿舍房间"))
+                         : (power.bound ? "点进去刷新一次" : "还没绑定宿舍房间")))
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
                 }
