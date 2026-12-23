@@ -87,7 +87,8 @@ final class ExpressModel {
             let client = ExpressClient(platform: platform, record: candidate, verifying: true,
                                        signatureProvider: { [signature] in try await signature.generate() })
             let code = try await client.identity()
-            let verified = ExpressCredentials.Session(cookies: await client.snapshot(), userAgent: agent, revision: UUID())
+            let verified = ExpressCredentials.Session(cookies: await client.snapshot(), userAgent: agent, revision: UUID(),
+                                                       staticSeg: await client.staticSegmentForSession())
             guard showLogin, !Task.isCancelled else { return }
             try ExpressCredentials.save(verified, platform: platform, replacing: previous)
             UserDefaults.standard.set(platform.rawValue, forKey: Self.lastPlatform)

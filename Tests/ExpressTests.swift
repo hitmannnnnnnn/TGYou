@@ -162,4 +162,52 @@ final class ExpressTests: XCTestCase {
         XCTAssertEqual(try ExpressParser.identity(["result": ["identityCode": "synthetic"]], platform: .jd), "synthetic")
         XCTAssertThrowsError(try ExpressParser.identity(["obj": ""], platform: .sf))
     }
+
+    func testSFIdentityLocalFormula() {
+        // 合成静态段与时钟：验证移植上游的本地身份码公式，不代表平台扫码接受。
+        let segment = "1234567890"
+        let epoch = Date(timeIntervalSince1970: 1_640_010_000)
+        XCTAssertEqual(ExpressSFIdentity.code(staticSegment: segment, at: epoch), "0ACS1234567890")
+        XCTAssertEqual(ExpressSFIdentity.code(staticSegment: segment, at: Date(timeIntervalSince1970: 1_640_070_521)), "60521ACS1234567890")
+        XCTAssertEqual(ExpressSFIdentity.staticSegment(from: "150610521ACS1234567890"), segment)
+        XCTAssertNil(ExpressSFIdentity.staticSegment(from: "150610521ACS123456789"))
+        XCTAssertNil(ExpressSFIdentity.staticSegment(from: "150610521ACS12345678901"))
+        XCTAssertNil(ExpressSFIdentity.staticSegment(from: "150610521ACSabcdefghij"))
+        XCTAssertNil(ExpressSFIdentity.staticSegment(from: "150610521"))
+        XCTAssertFalse(ExpressSFIdentity.isValid(segment: ""))
+        XCTAssertTrue(ExpressSFIdentity.isValid(segment: segment))
+    }
+
+    func testSFStaticSegmentSessionPersistence() throws {
+        // 合成会话：验证静态段随 Keychain 会话保存、Cookie 轮换后保留，并兼容无该字段的旧记录。
+        func cookie(_ value: String) throws -> ExpressCookie {
+            ExpressCookie(try XCTUnwrap(HTTPCookie(properties: [.name: "sessionId", .value: value,
+                                                               .domain: "mcs-mimp-web.sf-express.com", .path: "/"])))
+        }
+        let initial = try [cookie("first")]
+        let session = ExpressCredentials.Session(cookies: initial, userAgent: "synthetic", staticSeg: "1234567890")
+        let restored = try JSONDecoder().decode(ExpressCredentials.Session.self, from: try JSONEncoder().encode(session))
+        XCTAssertEqual(restored, session)
+        XCTAssertEqual(restored.staticSeg, "1234567890")
+        let rotated = try XCTUnwrap(restored.refreshed([try cookie("updated")], for: .sf))
+        XCTAssertEqual(rotated.staticSeg, "1234567890")
+        let legacy = try JSONDecoder().decode(ExpressCredentials.Session.self,
+                                              from: Data(#"{"cookies":[],"userAgent":"synthetic"}"#.utf8))
+        XCTAssertNil(legacy.staticSeg)
+    }
+
+    func testSFIdentityWithCachedSegmentUsesLocalPath() async throws {
+        // 合成静态段：已缓存时直接本地出码，不发起网络请求，也不伪造平台响应。
+        let cookie = ExpressCookie(try XCTUnwrap(HTTPCookie(properties: [.name: "sessionId", .value: "synthetic",
+                                                                        .domain: "mcs-mimp-web.sf-express.com", .path: "/"])))
+        let record = ExpressCredentials.Session(cookies: [cookie], userAgent: "synthetic", staticSeg: "1234567890")
+        let client = ExpressClient(platform: .sf, record: record)
+        let before = Date()
+        let code = try await client.identity()
+        let after = Date()
+        XCTAssertTrue([ExpressSFIdentity.code(staticSegment: "1234567890", at: before),
+                       ExpressSFIdentity.code(staticSegment: "1234567890", at: after)].contains(code))
+        let segment = await client.staticSegmentForSession()
+        XCTAssertEqual(segment, "1234567890")
+    }
 }

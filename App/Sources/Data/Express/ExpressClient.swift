@@ -17,11 +17,13 @@ actor ExpressClient {
     private let userAgent: String
     private var saved: ExpressCredentials.Session?
     private var attemptedSFRecovery = false
+    private var sfStaticSegment: String?
 
     init(platform: ExpressPlatform, record: ExpressCredentials.Session, verifying: Bool = false, signatureProvider: @escaping @MainActor @Sendable () async throws -> String = { throw ExpressFailure.message("拼多多校验引擎不可用") }) {
         self.platform = platform; self.signatureProvider = signatureProvider
         self.userAgent = record.userAgent
         self.saved = verifying ? nil : record
+        self.sfStaticSegment = record.staticSeg
         let config = URLSessionConfiguration.ephemeral
         config.timeoutIntervalForRequest = 20
         config.timeoutIntervalForResource = 35
@@ -157,7 +159,22 @@ actor ExpressClient {
         case .taobao:
             object = try await mtop("mtop.cainiao.pickup.identity.getIdentityMessage", data: ["stationType": "XN", "source": "ST_SCAN", "traceId": UUID().uuidString])
         case .pdd: object = try await pdd("generate_identification_code", data: ["entry_source": "WX"])
-        case .sf: object = try await sf("createIdentityCode")
+        case .sf:
+            // 静态段已缓存 → 本地公式出码，不发请求；未缓存 → 向 MIMP 出码并缓存静态段。
+            if let segment = sfStaticSegment, ExpressSFIdentity.isValid(segment: segment) {
+                return ExpressSFIdentity.code(staticSegment: segment, at: Date())
+            }
+            let fetched = try await sf("createIdentityCode")
+            let remoteCode = try ExpressParser.identity(fetched, platform: .sf)
+            if let segment = ExpressSFIdentity.staticSegment(from: remoteCode) {
+                sfStaticSegment = segment
+                if var record = saved {
+                    record.staticSeg = segment
+                    try ExpressCredentials.save(record, platform: platform, replacing: saved)
+                    saved = record
+                }
+            }
+            return remoteCode
         case .jd:
             let all = currentCookies()
             guard let key = all.first(where: { $0.name == "pt_key" })?.value,
@@ -170,6 +187,9 @@ actor ExpressClient {
         let code = try ExpressParser.identity(object, platform: platform)
         return code
     }
+
+    /// 登录验证阶段取得的顺丰静态段，由调用方随新会话一并写入 Keychain。
+    func staticSegmentForSession() -> String? { sfStaticSegment }
 
     func parcels() async throws -> [ExpressParcel] {
         switch platform {

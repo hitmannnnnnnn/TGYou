@@ -134,6 +134,26 @@ struct ExpressCookie: Codable, Equatable {
     }
 }
 
+/// 顺丰身份码本地公式，移植自上游 SfAdapter（f24fa4bf）：
+/// {当前Unix秒 − 1640010000} + "ACS" + {10位静态段}。静态段与账号永久绑定，本机不伪造。
+enum ExpressSFIdentity {
+    static let epochOffset: Int64 = 1_640_010_000
+    static let separator = "ACS"
+    static let segmentLength = 10
+    static func code(staticSegment: String, at date: Date) -> String {
+        let seconds = Int64(date.timeIntervalSince1970.rounded(.down))
+        return "\(seconds - epochOffset)\(separator)\(staticSegment)"
+    }
+    static func isValid(segment: String) -> Bool {
+        segment.utf8.count == segmentLength && segment.utf8.allSatisfy { (48...57).contains($0) }
+    }
+    static func staticSegment(from code: String) -> String? {
+        guard let range = code.range(of: separator) else { return nil }
+        let segment = String(code[range.upperBound...])
+        return isValid(segment: segment) ? segment : nil
+    }
+}
+
 /// 快递登录态独立存入Keychain，不进入JSON备份及诊断日志。
 enum ExpressCredentials {
     private static let service = "com.hitman.tgyou.express"
@@ -142,11 +162,13 @@ enum ExpressCredentials {
         var cookies: [ExpressCookie]
         var userAgent: String
         var revision: UUID? = nil
+        /// 顺丰身份码静态段（仅顺丰使用），与账号绑定；旧记录无此字段仍可解码。
+        var staticSeg: String? = nil
 
         func refreshed(_ cookies: [ExpressCookie], for platform: ExpressPlatform) -> Session? {
             let valid = cookies.filter { platform.accepts(domain: $0.domain) && $0.isValid }
             guard platform.hasCredential(valid), valid != self.cookies else { return nil }
-            return Session(cookies: valid, userAgent: userAgent, revision: UUID())
+            return Session(cookies: valid, userAgent: userAgent, revision: UUID(), staticSeg: staticSeg)
         }
     }
     private static func query(_ platform: ExpressPlatform) -> [String: Any] {
