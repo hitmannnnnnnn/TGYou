@@ -5,11 +5,14 @@ import CoreImage.CIFilterBuiltins
 @MainActor @Observable
 final class ExpressModel {
     private static let lastPlatform = "express.lastPlatform"
+    let simulated: Bool
     var platform: ExpressPlatform {
-        didSet { UserDefaults.standard.set(platform.rawValue, forKey: Self.lastPlatform) }
+        didSet { if !simulated { UserDefaults.standard.set(platform.rawValue, forKey: Self.lastPlatform) } }
     }
 
-    init() {
+    init(simulated: Bool = false) {
+        self.simulated = simulated
+        if simulated { platform = .pdd; return }
         platform = ExpressPlatform.restored(preferred: UserDefaults.standard.string(forKey: Self.lastPlatform)) {
             $0.hasCredential(ExpressCredentials.load($0))
         }
@@ -31,8 +34,8 @@ final class ExpressModel {
     private var loadedParcels: [ExpressPlatform: [ExpressParcel]] = [:]
     private let signature = PddSignature()
     var webView: WKWebView?
-    var cookies: [ExpressCookie] { ExpressCredentials.load(platform) }
-    var connected: Bool { platform.hasCredential(cookies) }
+    var cookies: [ExpressCookie] { simulated ? [] : ExpressCredentials.load(platform) }
+    var connected: Bool { simulated || platform.hasCredential(cookies) }
 
     func matches(waybill: String) -> [ExpressPickupMatch] {
         ExpressPlatform.allCases.flatMap { platform in
@@ -59,10 +62,12 @@ final class ExpressModel {
         await refresh(identityOnly: true)
     }
     func prepareLogin() {
+        guard !simulated else { return }
         webView = nil
         loginError = ""; showLogin = true
     }
     func finishLogin() async {
+        guard !simulated else { return }
         guard !verifying, !busy, let webView else { return }
         verifying = true
         defer { verifying = false }
@@ -103,6 +108,14 @@ final class ExpressModel {
         } catch { loginError = error.localizedDescription }
     }
     func refresh(identityOnly: Bool = false, parcelsOnly: Bool = false) async {
+        if simulated {
+            identity = "DEMO"
+            identityAt = Date()
+            nextIdentityRefresh = Date().addingTimeInterval(10)
+            parcels = [ExpressParcel(id: "sample", station: "示例驿站", number: "DEMO",
+                                     pickupCode: "示例", summary: platform.shortTitle + " · 模拟包裹")]
+            return
+        }
         guard !busy else { return }
         guard !showLogin, let record = ExpressCredentials.session(platform), platform.hasCredential(record.cookies) else { return }
         sfNeedsLogin = false
@@ -157,6 +170,7 @@ final class ExpressModel {
         sfNeedsLogin = true
     }
     func logout() {
+        guard !simulated else { return }
         loadedParcels[platform] = nil
         ExpressCredentials.clear(platform)
         webView = nil; resetResult()
@@ -164,7 +178,10 @@ final class ExpressModel {
 }
 
 struct ExpressView: View {
-    @State private var state = ExpressModel()
+    @State private var state: ExpressModel
+    init(simulated: Bool = false) {
+        _state = State(initialValue: ExpressModel(simulated: simulated))
+    }
     @State private var now = Date()
     @State private var enlarged = false
     @State private var visible = false
@@ -211,7 +228,7 @@ struct ExpressView: View {
                         } else if let parcels = state.parcels {
                             if parcels.isEmpty { Label("暂无待取包裹", systemImage: "shippingbox").foregroundStyle(.secondary) }
                             ForEach(parcels) { item in
-                                if ExpressWaybill.normalized(item.number) != nil {
+                                if !state.simulated, ExpressWaybill.normalized(item.number) != nil {
                                     NavigationLink {
                                         ExpressTrackingView(state: state, initialWaybill: item.number)
                                     } label: {
@@ -231,14 +248,16 @@ struct ExpressView: View {
                 }
                 Section {
                     Button("刷新") { Task { await state.refresh() } }.disabled(state.busy)
-                    Button(state.platform == .pdd ? "重新扫码授权" : "重新登录") { state.prepareLogin() }.disabled(state.busy)
-                    Button("退出登录", role: .destructive) { state.logout() }.disabled(state.busy)
+                    if !state.simulated {
+                        Button(state.platform == .pdd ? "重新扫码授权" : "重新登录") { state.prepareLogin() }.disabled(state.busy)
+                        Button("退出登录", role: .destructive) { state.logout() }.disabled(state.busy)
+                    }
                 }
                 .listRowBackground(CampusRowBackground())
             }
         }
         .campusPage()
-        .navigationTitle("快递取件")
+        .navigationTitle(state.simulated ? "快递取件 · 模拟" : "快递取件")
         .refreshable { await state.refresh() }
         .task { await state.refresh() }
         .onAppear { visible = true; now = Date() }
@@ -295,7 +314,11 @@ private struct ExpressBarcodeView: View, Equatable {
     private static let context = CIContext()
     var body: some View {
         VStack(spacing: 12) {
-            if let image = barcode(code) {
+            if code == "DEMO" {
+                Image(systemName: "barcode").resizable().scaledToFit()
+                    .frame(height: large ? 150 : 110)
+                Text("演示 · 不可取件").font(.headline)
+            } else if let image = barcode(code) {
                 Image(uiImage: image).interpolation(.none).resizable().scaledToFit()
                     .frame(maxWidth: .infinity, minHeight: large ? 100 : 110, maxHeight: large ? 180 : 140)
                     .accessibilityLabel("身份码")

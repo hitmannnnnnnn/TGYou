@@ -56,9 +56,15 @@ struct HomeView: View {
                     if let previewSession, id == Self.powerDestination {
                         DemoPower(session: previewSession).campusPage()
                     } else if let previewSession, Self.shortcuts.indices.contains(id), !previewSession.usesSchool(id) {
-                        DemoService(id: id, session: previewSession)
-                            .navigationTitle(Self.shortcuts[id].title + (previewSession.liveSchool ? " · 模拟" : ""))
-                            .campusPage()
+                        switch id {
+                        case 1: SeatListView()
+                        case 2: UJingView()
+                        case 5: ExpressView(simulated: true)
+                        default:
+                            DemoService(id: id, session: previewSession)
+                                .navigationTitle(Self.shortcuts[id].title + (previewSession.liveSchool ? " · 模拟" : ""))
+                                .campusPage()
+                        }
                     } else {
                         destination(id)
                     }
@@ -67,6 +73,7 @@ struct HomeView: View {
             .onAppear { guard previewSession == nil else { return }; power = PowerStore().load(); now = Date() }
             .onReceive(ticker) { now = $0; guard previewSession == nil else { return }; power = PowerStore().load() }
         }
+        .environment(previewSession)
     }
 
     // MARK: - 今日日程

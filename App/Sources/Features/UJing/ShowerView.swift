@@ -5,6 +5,7 @@ import SwiftUI
 /// 这些内容原来散在 U净 主页的「澡堂」区块和「用水码与激活」区块里，
 /// 主页因此很长；现在主页只留四个分类入口，具体动作都在各自页面里。
 struct ShowerView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     @State private var store = UJingStore()
     @State private var account = UJingAccount()
 
@@ -26,7 +27,7 @@ struct ShowerView: View {
 
     var body: some View {
         List {
-            if !account.loggedIn {
+            if demo == nil && !account.loggedIn {
                 Section {
                     Text("需要先登录 U净。")
                         .font(.footnote)
@@ -36,7 +37,7 @@ struct ShowerView: View {
             } else {
                 Section {
                     LabeledContent("余额") {
-                        Text(account.balanceText)
+                        Text(demo?.demoBalance.totalText ?? account.balanceText)
                             .font(.title.bold().monospacedDigit()).foregroundStyle(.primary)
                     }
                 }
@@ -47,7 +48,7 @@ struct ShowerView: View {
             }
         }
         .campusPage()
-        .navigationTitle("洗澡")
+        .navigationTitle(demo == nil ? "洗澡" : "洗澡 · 模拟")
         .navigationBarTitleDisplayMode(.inline)
         .refreshable { await reload() }
         .confirmationDialog(
@@ -55,14 +56,15 @@ struct ShowerView: View {
             isPresented: $confirmActivate,
             titleVisibility: .visible
         ) {
-            Button("激活 \(hours) 小时（扣余额）") {
+            Button(demo == nil ? "激活 \(hours) 小时（扣余额）" : "模拟激活") {
                 Task { await activate() }
             }
             Button("取消", role: .cancel) {}
         } message: {
-            Text("澡堂：\(selected?.name ?? "未选择")，时长 \(hours) 小时，费用按平台规则从 U净 余额扣除。")
+            Text(demo != nil ? "不会激活真实设备或扣费" : "澡堂：\(selected?.name ?? "未选择")，时长 \(hours) 小时，费用按平台规则从 U净 余额扣除。")
         }
         .task {
+            if demo != nil { await reload(); return }
             account = store.account()
             if account.loggedIn { await reload() }
         }
@@ -176,6 +178,7 @@ struct ShowerView: View {
     // MARK: - 动作
 
     private func setCode() async {
+        if demo != nil { codeInput = ""; message = "演示中不保存用水码"; return }
         guard let code6 = ShowerAction.validateCode(codeInput) else {
             message = "用水码必须是 6 位数字"
             messageIsError = true
@@ -218,6 +221,12 @@ struct ShowerView: View {
     }
 
     private func activate() async {
+        if let demo {
+            status.status = 1; status.ttl = hours * 3600; status.storeName = "示例浴室"
+            demo.showerStatus = status
+            message = "模拟激活成功，未操作设备"
+            return
+        }
         guard let selected, !code8.isEmpty, account.loggedIn else { return }
         busy = true
         messageIsError = false
@@ -238,6 +247,7 @@ struct ShowerView: View {
     }
 
     private func cancel() async {
+        if let demo { status = .init(); demo.showerStatus = status; message = "模拟已取消"; return }
         guard let target = selected ?? stores.stores.first(where: { $0.name == status.storeName }),
               !code8.isEmpty, account.loggedIn else {
             message = "取消失败：缺少澡堂或用水码信息"
@@ -266,6 +276,15 @@ struct ShowerView: View {
     // MARK: - 加载
 
     private func reload() async {
+        if let demo {
+            let sample = UJingModels.ShowerStore(id: "demo", name: "示例浴室", businessStart: "08:00",
+                businessEnd: "22:00", free: 8, busy: 2, fault: 0, serviceSubjectID: 0)
+            stores = .init(latestStoreID: sample.id, stores: [sample])
+            selected = sample
+            status = demo.showerStatus
+            code8 = "演示专用"
+            return
+        }
         guard account.loggedIn, !loading else { return }
         loading = true
         failures = []

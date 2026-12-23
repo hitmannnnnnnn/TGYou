@@ -15,20 +15,29 @@ final class DemoSessionTests: XCTestCase {
         XCTAssertFalse((0...8).contains { offline.usesSchool($0) })
     }
 
-    func testSyntheticSessionIsolation() {
-        let a = DemoSession()
-        a.booking = "示例座位"
-        a.checkedIn = true
-        a.hidden = 3
-        a.wash("标准洗", cost: 3)
-        a.wash("重复订单", cost: 3)
-        XCTAssertEqual(a.balance, 17)
-        a.cancelBooking()
-        XCTAssertFalse(a.checkedIn)
-        XCTAssertNil(a.booking)
-        let b = DemoSession()
-        XCTAssertEqual(b.balance, 20)
-        XCTAssertTrue(b.laundry.isEmpty)
-        XCTAssertEqual(b.hidden, 0)
+    @MainActor
+    func testSyntheticSessionIsolation() async {
+        let session = DemoSession()
+        let washer = WasherOrderState()
+        washer.demo = session
+        washer.loadSample()
+        await washer.createOrder()
+        await washer.createOrder()
+        XCTAssertEqual(session.balance, 18)
+        XCTAssertEqual(session.washerOrders.count, 1)
+        let water = WaterTakeState()
+        water.demo = session
+        water.loadSample()
+        await water.takeWater(model: AppModel())
+        XCTAssertEqual(session.balance, 17)
+        XCTAssertEqual(session.waterOrders.count, 1)
+        let other = DemoSession()
+        XCTAssertEqual(other.balance, 20)
+        XCTAssertTrue(other.washerOrders.isEmpty)
+        XCTAssertTrue(other.waterOrders.isEmpty)
+        let parcels = ExpressModel(simulated: true)
+        await parcels.refresh()
+        XCTAssertEqual(parcels.identity, "DEMO")
+        XCTAssertEqual(parcels.parcels?.first?.number, "DEMO")
     }
 }

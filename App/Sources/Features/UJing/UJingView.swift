@@ -33,6 +33,7 @@ struct UJingServiceView: View {
 }
 
 struct UJingView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     @Environment(\.campusTheme) private var theme
     var loginOnly = false
     var onAuthenticated: (() -> Void)? = nil
@@ -57,7 +58,7 @@ struct UJingView: View {
         List {
             if account.loggedIn && loginOnly {
                 ProgressView()
-            } else if account.loggedIn {
+            } else if demo != nil || account.loggedIn {
                 accountSection
                 categorySection
                 Section {
@@ -66,6 +67,7 @@ struct UJingView: View {
                     }
                     .disabled(loadingData)
                     Button(role: .destructive) {
+                        guard demo == nil else { message = "模拟服务与教务登录相互独立"; return }
                         store.logout()
                         account = store.account()
                         clearData()
@@ -95,7 +97,8 @@ struct UJingView: View {
         }
         .listSectionSpacing(16)
         .campusPage()
-        .navigationTitle("U净")
+        .navigationTitle(demo == nil ? "U净" : "U净 · 模拟")
+        .onChange(of: demo?.balance) { _, _ in if let demo { balance = demo.demoBalance } }
         .navigationBarTitleDisplayMode(.inline)
         .alert("功能正在完善中...", isPresented: $showDryerNotice) {
             Button("知道了", role: .cancel) {}
@@ -111,6 +114,7 @@ struct UJingView: View {
         }
         .refreshable { reloadBalance() }
         .task {
+            if demo != nil { reloadBalance(); return }
             account = store.account()
             if mobile.isEmpty { mobile = account.mobile }
             if account.loggedIn {
@@ -333,6 +337,7 @@ struct UJingView: View {
 
     /// 主页只读余额；门店/洗浴状态由 `ShowerView` 自己读，订单在各自页面里。
     private func reloadBalance() {
+        if let demo { balance = demo.demoBalance; return }
         guard !loadingData, account.loggedIn else { return }
         loadingData = true
         balanceFailure = nil

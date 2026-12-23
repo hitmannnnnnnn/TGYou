@@ -8,9 +8,10 @@ import SwiftUI
 ///   3、5 暂离/被监督 → 退座
 /// 其它状态不给动作（已完成/已取消/违约）。
 struct MyReservesView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     var scannedCode: String? = nil
     @State private var receivedScan = false
-    @State private var hasSession = XuexitongCookieBridge.hasSession()
+    @State private var hasSession = false
     @State private var incomingCode: String?
     @State private var capturedCode: String?
     @State private var reserves: [Reserve] = []
@@ -124,7 +125,7 @@ struct MyReservesView: View {
 
     var body: some View {
         List {
-            if !hasSession {
+            if !hasSession && demo == nil {
                 NavigationLink("登录学习通") { XuexitongView() }
             } else if incomingCode != nil && !loading {
                 Section {
@@ -177,12 +178,17 @@ struct MyReservesView: View {
 
                     if let scan = reserve.scanAction {
                         Button {
+                            if let demo {
+                                demo.reservation?.status = 1
+                                Task { await load() }
+                                return
+                            }
                             pendingScan = reserve
                             pendingSignType = scan.signType
                             if let code = incomingCode { handleScanned(code) }
                             else { showScanner = true }
                         } label: {
-                            Label(incomingCode == nil ? scan.label : (scan.signType == 1 ? "确认签到" : "确认回座"), systemImage: "qrcode.viewfinder")
+                            Label(incomingCode == nil ? (demo == nil ? scan.label : "模拟签到") : (scan.signType == 1 ? "确认签到" : "确认回座"), systemImage: "qrcode.viewfinder")
                         }
                         .disabled(busyID != nil)
                     }
@@ -243,7 +249,7 @@ struct MyReservesView: View {
         .navigationTitle("我的预约")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            if hasSession {
+            if hasSession && demo == nil {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("扫码签到", systemImage: "qrcode.viewfinder") {
                         pendingScan = nil
@@ -257,7 +263,7 @@ struct MyReservesView: View {
                 incomingCode = scannedCode
                 receivedScan = true
             }
-            hasSession = XuexitongCookieBridge.hasSession()
+            hasSession = demo != nil || XuexitongCookieBridge.hasSession()
             guard hasSession else { return }
             await load()
         }
@@ -304,6 +310,7 @@ struct MyReservesView: View {
     }
 
     private func load() async {
+        if let demo { reserves = demo.reservation.map { [$0] } ?? []; return }
         loading = true
         defer { loading = false }
         do {
@@ -340,6 +347,7 @@ struct MyReservesView: View {
 
     /// 扫码结果：必须是座位码，然后拼参数打开网页
     private func handleScanned(_ code: String) {
+        guard demo == nil else { return }
         guard let reserve = pendingScan else { return }
         guard SeatCheckIn.isSeatCode(code) else {
             failed = true
@@ -372,6 +380,11 @@ struct MyReservesView: View {
     }
 
     private func perform(_ action: String, on reserve: Reserve) async {
+        if let demo {
+            demo.reservation?.status = action == "cancel" ? 7 : 2
+            await load()
+            return
+        }
         busyID = reserve.id
         defer { busyID = nil }
         do {

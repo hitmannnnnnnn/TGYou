@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 座位号和停用状态来自官方配置，占用按所选起止时间计算；失败不生成可选座位。
 struct SeatMapView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     let room: SeatRoom
     let day: String
     /// 当前选中的时段范围；有它才能查到该时段的真实占用
@@ -77,6 +78,11 @@ struct SeatMapView: View {
 
     @MainActor
     private func load() async {
+        if demo != nil {
+            seats = (1...room.capacity).map { SeatGrid.Seat(number: String(format: "%03d", $0), occupied: $0 % 4 == 0) }
+            loading = false
+            return
+        }
         loading = true
         seats = []
         defer { loading = false }

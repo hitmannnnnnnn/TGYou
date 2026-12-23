@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WaterTakeView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     var scannedCode: String? = nil
     @State private var consumedScan = false
     @Environment(AppModel.self) private var model
@@ -11,11 +12,11 @@ struct WaterTakeView: View {
         Form {
             Section {
                 LabeledContent("余额") {
-                    Text(state.account?.balanceText ?? "—")
+                    Text(demo?.demoBalance.totalText ?? state.account?.balanceText ?? "—")
                         .font(.title.bold().monospacedDigit()).foregroundStyle(.primary)
                 }
-                Button { state.showScanner = true } label: {
-                    Label("扫码取水", systemImage: "qrcode.viewfinder").fontWeight(.semibold)
+                Button { if demo != nil { state.loadSample() } else { state.showScanner = true } } label: {
+                    Label(demo == nil ? "扫码取水" : "模拟扫码取水", systemImage: "qrcode.viewfinder").fontWeight(.semibold)
                 }.disabled(state.busy)
                 if state.busy { ProgressView(state.stepText) }
                 if !state.statusText.isEmpty {
@@ -55,7 +56,7 @@ struct WaterTakeView: View {
                             }
                             Button("取消", role: .cancel) {}
                         } message: {
-                            Text("\(state.deviceLabel) · 将从 U净 余额扣费，请确认已放好水杯。")
+                            Text(demo != nil ? "仅扣除模拟余额，不会出水" : "\(state.deviceLabel) · 将从 U净 余额扣费，请确认已放好水杯。")
                         }
                 }
                 .listRowBackground(CampusRowBackground())
@@ -78,6 +79,12 @@ struct WaterTakeView: View {
             }
         }
         .task {
+            if let demo {
+                state.demo = demo
+                state.orders = demo.waterOrders
+                if state.devices.isEmpty { state.loadSample() }
+                return
+            }
             state.bind(model: model)
             if let scannedCode, !consumedScan {
                 consumedScan = true
@@ -122,6 +129,12 @@ struct SavedDispenser: Codable, Identifiable {
 
 @MainActor
 final class WaterTakeState: ObservableObject {
+    var demo: DemoSession?
+    func loadSample() {
+        let sample = SavedDispenser(id: "demo", name: "模拟饮水机")
+        devices = [sample]
+        select(sample)
+    }
     @Published var deviceCode: String = ""
     @Published var deviceLabel: String = ""
     @Published var showScanner = false
@@ -150,6 +163,7 @@ final class WaterTakeState: ObservableObject {
         return file.deletingLastPathComponent().appendingPathComponent("water-" + file.lastPathComponent)
     }
     private func persist() {
+        guard demo == nil else { return }
         if let file = deviceFile, !JsonFileStore.write(devices, to: file) {
             failed = true
             statusText = "常用饮水机保存失败"
@@ -232,6 +246,7 @@ final class WaterTakeState: ObservableObject {
     }
 
     func refreshOrders() async {
+        if let demo { orders = demo.waterOrders; return }
         guard let account, account.loggedIn else { return }
         do {
             let result = try await UJingAPI.waterOrderList(token: account.token)
@@ -261,12 +276,25 @@ final class WaterTakeState: ObservableObject {
     }
 
     func reload() async {
+        guard demo == nil else { return }
         guard !busy, let account, account.loggedIn else { return }
         await refreshOrders()
         await refreshBalance()
     }
 
     func takeWater(model: AppModel) async {
+        if let demo {
+            guard demo.balance >= 1 else { statusText = "模拟余额不足"; return }
+            demo.balance -= 1
+            let id = Int64(demo.waterOrders.count + 1)
+            orderID = "DEMO-\(id)"
+            let item = UJingModels.WaterOrder(id: id, storeName: "示例饮水机", payPrice: 1, payMode: 0,
+                payModeName: "模拟余额", no: orderID, createAt: Date().ISO8601Format(), paidAt: "", payFlag: 1)
+            demo.waterOrders.insert(item, at: 0)
+            orders = demo.waterOrders
+            statusText = "模拟取水成功，未启动设备"
+            return
+        }
         guard let account, account.loggedIn else {
             statusText = "请先登录 U净"
             failed = true

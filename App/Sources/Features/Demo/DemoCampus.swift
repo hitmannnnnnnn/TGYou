@@ -30,10 +30,12 @@ enum DemoRoute: Equatable {
     var notes = [String: String]()
     var skipped = Set<String>()
     var extra = [String]()
-    var booking: String?
-    var checkedIn = false
+    var reservation: MyReservesView.Reserve?
     var balance = 20
-    var laundry = ""
+    var waterOrders: [UJingModels.WaterOrder] = []
+    var washerOrders: [UJingModels.WasherOrder] = []
+    var showerStatus = UJingModels.ShowerStatus()
+    var demoBalance: UJingModels.Balance { .init(rechargeFen: Int64(balance * 100)) }
     var reminder = true
     var minutes = 20
     var focusEnd: Date?
@@ -41,16 +43,6 @@ enum DemoRoute: Equatable {
     var dorm = "示例公寓 A"
     var courses: [String] { ["高等数学", "大学英语", "程序设计"] + extra }
 
-    func cancelBooking() {
-        booking = nil
-        checkedIn = false
-    }
-
-    func wash(_ name: String, cost: Int) {
-        guard laundry.isEmpty, cost > 0, cost <= balance else { return }
-        balance -= cost
-        laundry = name
-    }
 }
 
 struct DemoCampus: View {

@@ -7,6 +7,7 @@ import VisionKit
 /// 下单后直接取支付宝支付参数，用 alipays:// 唤起收银台，
 /// 再用 lastPayStatus 轮询确认结果。
 struct WasherOrderView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     var scannedCode: String? = nil
     @State private var consumedScan = false
     @Environment(\.campusTheme) private var theme
@@ -27,8 +28,8 @@ struct WasherOrderView: View {
             }
             if state.orderID.isEmpty {
                 Section {
-                    Button { expectedDeviceID = nil; state.showScanner = true } label: {
-                        Label("扫码洗衣服", systemImage: "qrcode.viewfinder").fontWeight(.semibold)
+                    Button { if demo != nil { state.loadSample() } else { expectedDeviceID = nil; state.showScanner = true } } label: {
+                        Label(demo == nil ? "扫码洗衣服" : "模拟扫码洗衣服", systemImage: "qrcode.viewfinder").fontWeight(.semibold)
                     }.disabled(state.busy)
                     if state.busy { ProgressView(state.stepText) }
                 }
@@ -175,7 +176,7 @@ struct WasherOrderView: View {
                     } label: {
                         HStack(spacing: 6) {
                             if state.busy { ProgressView().tint(.white) }
-                            Text(state.busy ? state.stepText : "立即下单")
+                            Text(state.busy ? state.stepText : (demo == nil ? "立即下单" : "模拟下单"))
                                 .font(.headline)
                         }
                         .padding(.horizontal, 20)
@@ -199,6 +200,12 @@ struct WasherOrderView: View {
         .navigationTitle("洗衣下单")
         .navigationBarTitleDisplayMode(.inline)
         .task {
+            if let demo {
+                state.demo = demo
+                state.history = demo.washerOrders
+                if state.programs.isEmpty { state.loadSample() }
+                return
+            }
             if !state.busy { state.bind() }
             await state.refreshCurrentOrder()
             if let scannedCode, !consumedScan, !Task.isCancelled {
@@ -324,6 +331,14 @@ private struct WasherModeCard: View {
 /// 洗衣下单页的状态与动作。
 @MainActor
 final class WasherOrderState: ObservableObject {
+    var demo: DemoSession?
+    func loadSample() {
+        device = WasherOrder.Device(deviceID: "demo", orderEnabled: true)
+        programs = [.init(id: 1, name: "快速洗", priceFen: 200, minutes: 20),
+                    .init(id: 2, name: "标准洗", priceFen: 300, minutes: 35)]
+        selected = programs.first
+        addonSelection = [:]
+    }
     @Published var qrText = ""
     @Published var device: WasherOrder.Device?
     @Published var programs: [WasherOrder.Program] = []
@@ -397,6 +412,7 @@ final class WasherOrderState: ObservableObject {
 
     /// 拉最近洗衣订单
     func loadHistory() async {
+        if let demo { history = demo.washerOrders; return }
         guard let account, account.loggedIn else { return }
         if let result = try? await UJingAPI.washerHistory(token: account.token) {
             history = UJingModels.washerOrders(result)
@@ -418,6 +434,7 @@ final class WasherOrderState: ObservableObject {
     }
 
     private func save() {
+        guard demo == nil else { return }
         guard let account else { return }
         saved.favorites = favorites
         if !savedStore.save(saved, account: account) {
@@ -426,6 +443,7 @@ final class WasherOrderState: ObservableObject {
         }
     }
     func syncFavorite(_ order: UJingModels.WasherOrder) -> String {
+        guard demo == nil else { return "演示订单不保存到真实设备列表" }
         guard let account, account.loggedIn else { return "请先登录 U净" }
         var updated = saved
         updated.favorites = favorites
@@ -491,6 +509,7 @@ final class WasherOrderState: ObservableObject {
         save()
     }
     func refreshCurrentOrder(invalidatePaymentLinks: Bool = true) async {
+        guard demo == nil else { return }
         guard let account, account.loggedIn, !busy else { return }
         busy = true
         failed = false
@@ -620,6 +639,7 @@ final class WasherOrderState: ObservableObject {
     }
 
     func openAlipay() async {
+        guard demo == nil else { return }
         guard !busy, canPay, !orderID.isEmpty else { return }
         let id = orderID
         if alipayTargets.isEmpty {
@@ -640,6 +660,7 @@ final class WasherOrderState: ObservableObject {
     }
 
     func scan(expectedID: String? = nil) async {
+        if demo != nil { loadSample(); return }
         guard !busy, orderID.isEmpty else { return }
         guard let account, account.loggedIn else {
             message = "请先登录 U净"
@@ -726,6 +747,20 @@ final class WasherOrderState: ObservableObject {
     }
 
     func createOrder() async {
+        if let demo {
+            guard let selected, demo.balance * 100 >= totalFen else { message = "模拟余额不足"; return }
+            demo.balance -= totalFen / 100
+            let item = UJingModels.WasherOrder(id: Int64(demo.washerOrders.count + 1), deviceTypeName: "示例洗衣机",
+                deviceNo: "01", storeName: "模拟洗衣房", createAt: Date().ISO8601Format(), status: "50",
+                statusRemark: "模拟完成", payFlag: 1, remainTime: 0, workMinutes: selected.minutes)
+            demo.washerOrders.insert(item, at: 0)
+            history = demo.washerOrders
+            lastResult = selected.name + " · 模拟完成，未启动设备"
+            programs = []
+            self.selected = nil
+            device = nil
+            return
+        }
         guard !busy, canPay, orderID.isEmpty, let account, let device, device.orderEnabled, let selected, programs.contains(selected) else { return }
         busy = true
         failed = false

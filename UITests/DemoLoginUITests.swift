@@ -20,6 +20,8 @@ final class DemoLoginUITests: XCTestCase {
         XCTAssertTrue(seats.waitForExistence(timeout: 5))
         seats.tap()
         XCTAssertTrue(app.navigationBars["座位预约"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["seat.room.demo-0"].waitForExistence(timeout: 8))
+        XCTAssertFalse(app.buttons["打开学习通登录"].exists)
         exit.tap()
         XCTAssertTrue(account.waitForExistence(timeout: 5))
         XCTAssertFalse(exit.exists)

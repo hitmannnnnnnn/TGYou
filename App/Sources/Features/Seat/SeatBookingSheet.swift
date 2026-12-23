@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 明确选择起止时间，选座与提交前均读取真实占用。
 struct SeatBookingSheet: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     let room: SeatRoom
     let day: String
 
@@ -85,7 +86,7 @@ struct SeatBookingSheet: View {
                         HStack {
                             Spacer()
                             if busy { ProgressView().controlSize(.small) }
-                            Text(busy ? "提交中…" : "提交预约").fontWeight(.semibold)
+                            Text(busy ? "提交中…" : (demo == nil ? "提交预约" : "模拟提交预约")).fontWeight(.semibold)
                             Spacer()
                         }
                     }
@@ -133,6 +134,13 @@ struct SeatBookingSheet: View {
 
     @MainActor
     private func prepare() async {
+        if demo != nil {
+            slots = (8..<22).map { (String(format: "%02d:00", $0), String(format: "%02d:00", $0 + 1)) }
+            startTime = "08:00"
+            endTime = "09:00"
+            loading = false
+            return
+        }
         loading = true
         defer { loading = false }
         do {
@@ -152,6 +160,21 @@ struct SeatBookingSheet: View {
         guard let range = currentRange else { return }
         let seat = seatNumber.trimmingCharacters(in: .whitespaces)
         guard !seat.isEmpty else { return }
+        if let demo {
+            guard let n = Int(seat), (1...room.capacity).contains(n), n % 4 != 0 else {
+                failed = true; message = "请选择座位图中的空位"; return
+            }
+            let parser = DateFormatter()
+            parser.locale = Locale(identifier: "en_US_POSIX")
+            parser.dateFormat = "yyyy-MM-dd HH:mm"
+            func millis(_ value: String) -> Int64 {
+                Int64((parser.date(from: day + " " + value)?.timeIntervalSince1970 ?? 0) * 1000)
+            }
+            demo.reservation = MyReservesView.Reserve(id: "demo", seatNum: seat, room: room.name,
+                roomID: room.id, status: 0, startMs: millis(range.start), endMs: millis(range.end))
+            failed = false; message = "模拟预约成功，可在「我的预约」中查看"
+            return
+        }
 
         busy = true
         failed = false

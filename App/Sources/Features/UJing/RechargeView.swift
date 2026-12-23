@@ -2,6 +2,7 @@ import SwiftUI
 
 /// 充值档位、支付宝支付和最近一笔订单状态。
 struct RechargeView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     @Environment(\.scenePhase) private var phase
     @State private var items: [UJingRecharge.Item] = []
     @State private var ticket: UJingRecharge.Ticket?
@@ -25,8 +26,8 @@ struct RechargeView: View {
     var body: some View {
         Form {
             Section {
-                LabeledContent("适用店铺", value: ticket?.name ?? "待核实")
-                LabeledContent("当前余额", value: ticket?.balanceText ?? "—")
+                LabeledContent("适用店铺", value: demo == nil ? (ticket?.name ?? "待核实") : "模拟店铺")
+                LabeledContent("当前余额", value: demo?.demoBalance.totalText ?? ticket?.balanceText ?? "—")
             } header: {
                 Text("店铺小票")
             }
@@ -87,10 +88,10 @@ struct RechargeView: View {
                 .listRowBackground(CampusRowBackground())
             }
         }
-        .confirmationDialog("确认购买天津工业大学店铺小票", isPresented: Binding(
+        .confirmationDialog(demo == nil ? "确认购买天津工业大学店铺小票" : "模拟充值，不会扣费", isPresented: Binding(
             get: { pendingItem != nil }, set: { if !$0 { pendingItem = nil } }
         ), titleVisibility: .visible, presenting: pendingItem) { item in
-            Button("支付宝充值 \(item.priceText)") { Task { await create(item) } }
+            Button(demo == nil ? "支付宝充值 \(item.priceText)" : "模拟充值 \(item.priceText)") { Task { await create(item) } }
             Button("取消", role: .cancel) {}
         }
         .onReceive(NotificationCenter.default.publisher(for: Notification.Name("TGRechargeEnded"))) { _ in
@@ -132,6 +133,11 @@ struct RechargeView: View {
     }
 
     private func load() async {
+        if demo != nil {
+            items = [2, 10, 20, 50].map { UJingRecharge.Item(id: $0, priceFen: $0 * 100, giftFen: 0) }
+            message = "模拟充值，不会打开支付宝或扣费"
+            return
+        }
         guard !loading, !busy, !hasPayment else { return }
         invalidate()
         loading = true
@@ -152,11 +158,13 @@ struct RechargeView: View {
     }
 
     private func refreshBalance() async {
+        guard demo == nil else { return }
         guard let current = await readTicket(verifiedToken) else { invalidate(); return }
         ticket = current
     }
 
     private func create(_ item: UJingRecharge.Item) async {
+        if let demo { demo.balance += item.totalFen / 100; message = "已更新模拟余额"; return }
         guard !loading, !busy, !hasPayment, !useOfficialApp, items.contains(item) else { return }
         busy = true
         message = ""
@@ -187,6 +195,7 @@ struct RechargeView: View {
     }
 
     private func checkPayment() async {
+        guard demo == nil else { return }
         guard account.loggedIn, !busy, hasPayment else { return }
         busy = true
         defer { busy = false }

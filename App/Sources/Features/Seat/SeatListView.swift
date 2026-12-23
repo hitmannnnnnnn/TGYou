@@ -3,6 +3,7 @@ import SwiftUI
 
 /// 座位预约：先看有没有学习通登录态，再列房间。
 struct SeatListView: View {
+    @Environment(DemoSession.self) private var demo: DemoSession?
     @State private var rooms: [SeatRoom] = []
     @State private var errorText: String?
     @State private var loading = false
@@ -46,7 +47,7 @@ struct SeatListView: View {
             }
             .listRowBackground(Color.clear)
 
-            if !hasSession {
+            if !hasSession && demo == nil {
                 Section {
                     Label("需要先在「学习通」里登录", systemImage: "person.badge.key")
                         .font(.footnote)
@@ -113,7 +114,7 @@ struct SeatListView: View {
             }
         }
         .campusPage()
-        .navigationTitle("座位预约")
+        .navigationTitle(demo?.liveSchool == true ? "座位预约 · 模拟" : "座位预约")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(item: $bookingRoom) { room in
             SeatBookingSheet(room: room, day: dayText)
@@ -170,11 +171,19 @@ struct SeatListView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityIdentifier("seat.room." + room.id)
         .alignmentGuide(.listRowSeparatorLeading) { _ in separatorInset }
     }
 
     private func load() {
         reference = Date()
+        if demo != nil {
+            hasSession = true
+            rooms = ["二楼 · 示例阅览区", "三楼 · 示例自习区"].enumerated().map { index, name in
+                SeatRoom(id: "demo-\(index)", name: name, openText: "08:00–22:00", capacity: 48, available: 36)
+            }
+            return
+        }
         let revision = UUID()
         requestID = revision
         loading = true

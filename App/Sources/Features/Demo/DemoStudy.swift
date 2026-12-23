@@ -119,8 +119,6 @@ struct DemoService: View {
     @ViewBuilder var body: some View {
         switch id {
         case 0: DemoRooms()
-        case 1: DemoSeats(session: session)
-        case 2: DemoWater(session: session)
         case 3:
             List {
                 NavigationLink("示例同学 A") { DemoSchedule(session: session, friend: "示例同学 A") }
@@ -132,11 +130,10 @@ struct DemoService: View {
         case 4:
             List {
                 Section("模拟扫码 · 不调用相机") {
-                    NavigationLink("识别自习座位") { DemoSeats(session: session).navigationTitle("座位预约") }
-                    NavigationLink("识别洗衣机") { DemoWater(session: session).navigationTitle("U净") }
+                    NavigationLink("识别自习座位") { SeatListView().navigationTitle("座位预约") }
+                    NavigationLink("识别洗衣机") { WasherOrderView().navigationTitle("U净") }
                 }
             }
-        case 5: DemoParcels()
         case 6:
             List {
                 LabeledContent("高等数学 · A201", value: "3 天后 08:20")
