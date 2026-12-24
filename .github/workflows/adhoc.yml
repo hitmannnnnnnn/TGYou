@@ -20,7 +20,7 @@ permissions:
 concurrency: tgyou-adhoc
 jobs:
   adhoc:
-    if: github.ref == 'refs/heads/feat/offline-demo'
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 55
     env:
