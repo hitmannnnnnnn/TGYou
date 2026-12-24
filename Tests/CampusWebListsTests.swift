@@ -9,15 +9,21 @@ final class CampusWebListsTests: XCTestCase {
         let web = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
         web.loadHTMLString("<html><body id='fixture'>\(html)</body></html>",
                            baseURL: URL(string: "https://example.org/"))
-        // 冷启动模拟器时 WebKit 首次创建进程可能超过一分钟，只等待本地页面就绪。
-        let deadline = ContinuousClock.now.advanced(by: .seconds(150))
+        try await waitForFixture(web)
+        return try await CampusWebLists.evaluate(script, on: web)
+    }
+
+    // 冷启动时 isLoading 可能早于文档就绪变为 false，须确认加载的是本次合成页面。
+    @MainActor
+    private func waitForFixture(_ web: WKWebView) async throws {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(240))
         while ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(100))
+            try await Task.sleep(for: .milliseconds(200))
             if web.isLoading { continue }
-            let ready = try await CampusWebLists.evaluate("String(document.body?.id)", on: web)
-            if ready == "fixture" {
-                return try await CampusWebLists.evaluate(script, on: web)
-            }
+            let ready = try await CampusWebLists.evaluate(
+                "String(document.readyState === 'complete' && document.body?.id === 'fixture')", on: web
+            )
+            if ready == "true" { return }
         }
         throw ExpressFailure.message("合成页面加载超时")
     }
@@ -81,7 +87,7 @@ final class CampusWebListsTests: XCTestCase {
         // 合成事件只生成测试 URL，由导航代理取消，不打开任何外部 App。
         let page = HomeworkPage()
         let html = """
-        <html><body>
+        <html><body id='fixture'>
         <script>
         function goTask(row) {
           const count=Number(document.body.dataset.count||0)+1;
@@ -95,10 +101,7 @@ final class CampusWebListsTests: XCTestCase {
         </ul></body></html>
         """
         page.web.loadHTMLString(html, baseURL: CampusWebLists.workList)
-        let deadline = ContinuousClock.now.advanced(by: .seconds(150))
-        repeat {
-            try await Task.sleep(for: .milliseconds(100))
-        } while page.web.isLoading && ContinuousClock.now < deadline
+        try await waitForFixture(page.web)
         page.freezeNavigation()
         let data = try await CampusWebLists.evaluate(CampusWebLists.homeworkScript, on: page.web)
         let items = try JSONDecoder().decode([StudyTodo].self, from: Data(data.utf8))
