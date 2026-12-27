@@ -311,7 +311,7 @@ SchedR-ios/
 
 ### 4.2 界面层 `App/Sources/Features/`
 
-`Home`（首页卡片）· `Welcome`（五步引导）· `Login`（教务登录 + 验证码）· `Schedule`（周网格课表，最复杂）· `Agenda`（今日时间轴）· `Settings` · `UJing`（取水/洗衣/吹风机/澡堂/充值）· `Seat` · `Power` · `Classroom` · `Study` · `Friends` · `Reminders` · `Scan` · `Navigation`
+`Home`（首页卡片）、`Welcome`（五步引导）、`Login`（教务登录 + 验证码）、`Schedule`（周网格课表，最复杂）、`Agenda`（今日时间轴）、`Settings`、`UJing`（取水/洗衣/吹风机/澡堂/充值）、`Seat`、`Power`、`Classroom`、`Study`、`Friends`、`Reminders`、`Scan`、`Navigation`
 
 ---
 

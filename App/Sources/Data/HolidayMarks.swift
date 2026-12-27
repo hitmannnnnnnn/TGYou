@@ -3,10 +3,10 @@ import Foundation
 /// 课表表头上的节假日标记。
 ///
 /// 上游 `ScheduleGrid` 的规则（逐条对应）：
-///  · `dateKey` 用 `yyyy-MM-dd`
-///  · 日期在 `hiddenHolidays` 里 → 不画
-///  · `off && holidayMark` → 画（法定放假，红）
-///  · `!off && holidayRestMark` → 画（调休补班，琥珀）
+///  - `dateKey` 用 `yyyy-MM-dd`
+///  - 日期在 `hiddenHolidays` 里 → 不画
+///  - `off && holidayMark` → 画（法定放假，红）
+///  - `!off && holidayRestMark` → 画（调休补班，琥珀）
 ///
 /// 这里只做「算不算、画什么」，颜色由视图决定。
 enum HolidayMarks {

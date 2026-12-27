@@ -9,11 +9,13 @@ final class SeatBookingTests: XCTestCase {
 
     func testRoomFloorDisplay() {
         // 合成区域，不改动原始房间名。
-        let parts = SeatRoom.displayParts("二楼 · 合成阅览区")
+        XCTAssertEqual(SeatRoom.displayParts("二楼 \u{00B7} 合成阅览区").area, "合成阅览区")
+        XCTAssertEqual("合成楼\u{00B7}合成区".campusDisplayText, "合成楼 合成区")
+        let parts = SeatRoom.displayParts("二楼 合成阅览区")
         XCTAssertEqual(parts.floor, "2F")
         XCTAssertEqual(parts.area, "合成阅览区")
-        XCTAssertEqual(SeatRoom.displayParts("3楼·合成区").floor, "3F")
-        XCTAssertEqual(SeatRoom.displayParts("主楼 · 合成区").area, "主楼 · 合成区")
+        XCTAssertEqual(SeatRoom.displayParts("3楼 合成区").floor, "3F")
+        XCTAssertEqual(SeatRoom.displayParts("主楼 合成区").area, "主楼 合成区")
         XCTAssertNil(SeatRoom.displayParts("二楼").floor)
     }
 

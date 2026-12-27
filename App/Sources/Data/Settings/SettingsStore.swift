@@ -28,9 +28,9 @@ struct WelcomeProgress: Equatable {
 ///
 /// 与 Android 的差异（有意为之，已记录在 docs/PORTING-NOTES.md）：
 /// Android 用 DataStore 逐 key 存，这里把整个 `AppSettings` 存成一个 JSON 文件。
-///  · 好处：53 个字段不用写 53 对 getter/setter，漏字段的 bug 直接消失；
-///  · 代价：单次写入是整体覆盖 —— 用原子写兜底，不会出现半个文件；
-///  · 语义保持一致：读取后统一做一次 normalize（默认值 + 夹取范围），
+///  - 好处：53 个字段不用写 53 对 getter/setter，漏字段的 bug 直接消失；
+///  - 代价：单次写入是整体覆盖 —— 用原子写兜底，不会出现半个文件；
+///  - 语义保持一致：读取后统一做一次 normalize（默认值 + 夹取范围），
 ///    和 Android 在 `flow.map {}` 里做的夹取完全对应。
 final class SettingsStore {
     private let file: URL

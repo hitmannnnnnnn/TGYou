@@ -313,7 +313,7 @@ private struct WasherModeCard: View {
                     set: { state.addonSelection[feature.key] = $0 }
                 )) {
                     ForEach(feature.paidOptions) { item in
-                        Text("\(item.name) · \(item.priceText)").tag(item.id)
+                        Text("\(item.name) \(item.priceText)").tag(item.id)
                     }
                 }.pickerStyle(.menu)
             }
@@ -347,7 +347,7 @@ final class WasherOrderState: ObservableObject {
         String(format: "%.2f 元", Double(totalFen) / 100)
     }
 
-    /// 「超强洗 + 洗衣液 + 除菌液 · 合计 5.00 元」
+    /// 「超强洗 + 洗衣液 + 除菌液，合计 5.00 元」
     var summaryText: String {
         guard let program = selected else { return "未选择套餐" }
         let names = [program.name] + program.availableAddons.compactMap { feature -> String? in
@@ -356,7 +356,7 @@ final class WasherOrderState: ObservableObject {
             return feature.name
         }
         let total = String(format: "%.2f 元", Double(totalFen) / 100)
-        return names.joined(separator: " + ") + " · 合计 " + total
+        return names.joined(separator: " + ") + "，合计 " + total
     }
     @Published var favorites: [SavedWasher] = []
     @Published var currentOrder: UJingModels.WasherOrder?
@@ -683,7 +683,7 @@ final class WasherOrderState: ObservableObject {
             // 与历史订单字段兼容；扫码未返回名称时使用本机别名，不把设备标识展示为名称。
             let payload = result.object?["result"] as? [String: Any] ?? [:]
             let parts = [payload["storeName"] as? String ?? "", payload["deviceNo"] as? String ?? ""].filter { !$0.isEmpty }
-            let name = parts.isEmpty ? SavedWasher.nextLocalName(in: favorites) : parts.joined(separator: " · ")
+            let name = parts.isEmpty ? SavedWasher.nextLocalName(in: favorites) : parts.joined(separator: " ")
             if !parsed.deviceID.isEmpty {
                 let favorite = SavedWasher(id: parsed.deviceID, qr: qr, name: name)
                 if let index = favorites.firstIndex(where: { $0.id == favorite.id }) {

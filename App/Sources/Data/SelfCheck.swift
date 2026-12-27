@@ -38,7 +38,7 @@ struct SelfCheckItem: Identifiable, Equatable {
 
 enum SelfCheck {
 
-    /// 汇总：「5 项检查 · 4 正常 · 1 失败」
+    /// 汇总：「5 项检查，4 正常，1 失败」
     static func summary(_ items: [SelfCheckItem]) -> String {
         guard !items.isEmpty else { return "还没有检查结果" }
         let failed = items.filter { $0.status == .failed }.count
@@ -48,7 +48,7 @@ enum SelfCheck {
         var parts = ["\(items.count) 项检查", "\(ok) 正常"]
         if warning > 0 { parts.append("\(warning) 注意") }
         if failed > 0 { parts.append("\(failed) 失败") }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: "，")
     }
 
     /// 整体结论：有没有阻断性问题

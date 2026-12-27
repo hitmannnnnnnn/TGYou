@@ -44,7 +44,7 @@ let schoolPresets: [SchoolPreset] = [
     SchoolPreset(
         name: "天津工业大学",
         baseUrl: TGYouDefaults.urpBaseURL,
-        note: "URP 教务 · 登录需图形验证码",
+        note: "登录 URP 教务系统需要图形验证码",
         short: "URP",
         english: "TIANGONG UNIVERSITY"
     ),

@@ -3,9 +3,9 @@ import Foundation
 /// 日程页（今日时间轴）的纯逻辑。
 ///
 /// 逐条对应上游 `ui/agenda/AgendaScreen.kt` 的 `buildRows` 与周边计算：
-///  · 每节课标成 已结束 / 进行中 / 下一节 / 稍后
-///  · 在「此刻」之前的第一节课前插一条分隔行
-///  · 进行中的课给出进度（0…1），按分钟算
+///  - 每节课标成 已结束 / 进行中 / 下一节 / 稍后
+///  - 在「此刻」之前的第一节课前插一条分隔行
+///  - 进行中的课给出进度（0…1），按分钟算
 enum AgendaBuilder {
 
     enum SlotState: String, Equatable {

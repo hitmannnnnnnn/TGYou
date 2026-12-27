@@ -140,7 +140,7 @@ struct BackupView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
             }
-            Text("\(entry.fileCount) 个文件 · \(sizeText(entry.sizeBytes)) · 版本 \(entry.appVersion)")
+            Text("\(entry.fileCount) 个文件，\(sizeText(entry.sizeBytes))，版本 \(entry.appVersion)")
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

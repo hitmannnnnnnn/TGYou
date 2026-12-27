@@ -21,10 +21,10 @@ struct AboutAppView: View {
             .listRowBackground(CampusRowBackground())
             Section {
                 DisclosureGroup {
-                    Link("XDYou · BenderBlog", destination: URL(string: "https://github.com/BenderBlog/traintime_pda")!)
-                    Link("SchedR · Alansmaolt", destination: URL(string: "https://github.com/Alansmaolt/SchedR")!)
+                    Link("XDYou（BenderBlog）", destination: URL(string: "https://github.com/BenderBlog/traintime_pda")!)
+                    Link("SchedR（Alansmaolt）", destination: URL(string: "https://github.com/Alansmaolt/SchedR")!)
                     Link("SchedR 原项目", destination: URL(string: "https://gitee.com/A3238267611/SchedR")!)
-                    Link("MaShangQu · njpemo", destination: URL(string: "https://github.com/njpemo/MaShangQu-APP")!)
+                    Link("MaShangQu（njpemo）", destination: URL(string: "https://github.com/njpemo/MaShangQu-APP")!)
                     Text("本项目使用 MIT 许可证，第三方资源遵循各自许可证。")
                         .font(.footnote).foregroundStyle(.secondary)
                 } label: {

@@ -21,7 +21,7 @@ struct CourseChangesView: View {
                         row(change)
                     }
                 } header: {
-                    Text("最近一次同步 · \(CourseChangeSummary.agoText(latestAt))")
+                    Text("上次同步于 \(CourseChangeSummary.agoText(latestAt))")
                 } footer: {
                     Text("异动来自教务系统的课表对比，不是本机的调课/停课记录。")
                 }
@@ -101,7 +101,7 @@ struct CourseChangeBanner: View {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(section.title)
                         .font(.caption.weight(.medium))
-                    Text("\(CourseChangeSummary.agoText(section.latestDetectedAt)) · 点开查看")
+                    Text("\(CourseChangeSummary.agoText(section.latestDetectedAt))，点开查看")
                         .font(.caption2)
                         .foregroundStyle(.secondary)
                 }

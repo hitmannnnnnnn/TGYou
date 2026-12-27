@@ -37,8 +37,8 @@ struct WelcomeDemo: View {
                 }
                 switch step {
                 case .intro:
-                    course("高等数学", time: "08:20", room: "一公教 · A201", index: 1)
-                    course("大学英语", time: "10:20", room: "二公教 · B302", index: 2)
+                    course("高等数学", time: "08:20", room: "一公教 A201", index: 1)
+                    course("大学英语", time: "10:20", room: "二公教 B302", index: 2)
                 case .teaching:
                     HStack {
                         Image(systemName: "building.columns.fill")
@@ -136,7 +136,7 @@ struct WelcomeDemo: View {
                 .rotationEffect(.degrees(stage == 1 ? -15 : stage == 2 ? 12 : 0))
             VStack(alignment: .leading, spacing: 5) {
                 Text(minutes == 0 ? "上课啦" : "还有 \(minutes) 分钟上课").font(.headline)
-                Text("高等数学 · 一公教 A201").font(.subheadline).foregroundStyle(.secondary)
+                Text("高等数学 一公教 A201").font(.subheadline).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)

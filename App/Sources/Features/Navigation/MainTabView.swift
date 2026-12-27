@@ -306,7 +306,7 @@ private struct MealDraw: View {
         HStack {
             VStack(alignment: .leading, spacing: 8) {
                 Label("今天吃什么", systemImage: "fork.knife").font(.headline)
-                Text(draws == 5 ? "隐藏签 · 约个饭搭子吧" : meal.isEmpty ? "随机抽一道菜" : meal)
+                Text(draws == 5 ? "抽到隐藏签，约个饭搭子吧" : meal.isEmpty ? "随机抽一道菜" : meal)
                     .foregroundStyle(.secondary).contentTransition(.opacity)
             }
             Spacer()

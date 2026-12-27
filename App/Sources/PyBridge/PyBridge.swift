@@ -28,9 +28,9 @@ enum PyBridgeError: Error, LocalizedError, Equatable {
 /// Kotlin ↔ Python 那 34 处 `callAttr` 的 Swift 对应实现。
 ///
 /// 设计要点（与 Kotlin 侧保持一致）：
-///  · 所有调用走**单条串行队列** —— CPython 有 GIL，并发调用会互相拖慢甚至死锁；
-///  · 返回值统一是 JSON 字符串（个别函数返回 bytes / bool，另有入口）；
-///  · 异常转成 `PyBridgeError.python`，`NEED_CAPTCHA` 用 `isNeedCaptcha` 判断。
+///  - 所有调用走**单条串行队列** —— CPython 有 GIL，并发调用会互相拖慢甚至死锁；
+///  - 返回值统一是 JSON 字符串（个别函数返回 bytes / bool，另有入口）；
+///  - 异常转成 `PyBridgeError.python`，`NEED_CAPTCHA` 用 `isNeedCaptcha` 判断。
 final class PyBridge {
     /// 必须与 `scripts/fetch-python.sh` 里的 `PY_VER` 一致 —— 用来拼
     /// `pyhome/lib/python<版本>/lib-dynload-sim` 这个路径。

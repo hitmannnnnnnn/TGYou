@@ -118,7 +118,7 @@ enum SeatAPI {
                           !text.isEmpty else { return nil }
                     return text
                 }
-                .joined(separator: " · ")
+                .joined(separator: " ")
 
             let special = item["seatEngineSpecialTime"] as? [String: Any]
             let start = special.flatMap { stringValue($0["\(dayKey)StartTime"]) } ?? ""

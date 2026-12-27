@@ -4,12 +4,12 @@ import Foundation
 ///
 /// 这些结论来自真实测试，不是猜测：
 ///
-///  · 支付宝：`payment/arguments?channel=alipay` 返回的是
+///  - 支付宝：`payment/arguments?channel=alipay` 返回的是
 ///    `alipay.trade.app.pay` 的 orderInfo（已百分号编码，空格为 `+`）。
 ///    用 `alipays://platformapi/startapp?appId=20000067&url=` 唤起时，
 ///    实测多次都是白屏（多种编码形态都试过）。
 ///
-///  · 微信：同一接口 `channel=wechatPay` 能拿到 appid/partnerid/prepayid 等参数，
+///  - 微信：同一接口 `channel=wechatPay` 能拿到 appid/partnerid/prepayid 等参数，
 ///    `weixin://app/<appid>/pay/?…` 也能把微信拉起来，
 ///    但微信提示「**商户支付下单id非法**」—— 说明这组 prepayid 是为
 ///    U净自己的 App/小程序签发的，与我们的 Bundle ID 不匹配。
@@ -23,8 +23,8 @@ enum PaymentGuidance {
 
     static let detail = """
     iOS 第三方 App 无法完成 U净 的支付：
-    · 支付宝返回的是需要「开放平台应用登记」的 App 支付参数，唤起后收银台白屏；
-    · 微信能拉起，但确认提示「商户支付下单id非法」—— 那组参数是为官方 App/小程序签发的。
+    - 支付宝返回的是需要「开放平台应用登记」的 App 支付参数，唤起后收银台白屏；
+    - 微信能拉起，但确认提示「商户支付下单id非法」—— 那组参数是为官方 App/小程序签发的。
     订单本身是有效的：请到 U净 官方 App / 小程序（或机器上的取水/洗衣流程）完成付款。
     """
 

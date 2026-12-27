@@ -6,7 +6,7 @@ struct SavedWasher: Codable, Identifiable, Equatable {
     var qr: String
     var name: String
     var customName: String? = nil
-    var displayName: String { customName ?? name }
+    var displayName: String { (customName ?? name).campusDisplayText }
 
     /// 这是本机别名，不冒充平台返回的设备名称。
     static func nextLocalName(in favorites: [SavedWasher]) -> String {

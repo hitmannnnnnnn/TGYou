@@ -122,8 +122,8 @@ enum UJingAPI {
     /// 解析响应体。
     ///
     /// 上游明确处理了两种「成功但没有正常 JSON」的情况：
-    ///  · 2xx + 空 body（例如 `orders/cancelOrder`）→ 视为成功；
-    ///  · 2xx + 非 JSON（纯文本/HTML 片段）→ 视为成功，取前 200 字作为 message。
+    ///  - 2xx + 空 body（例如 `orders/cancelOrder`）→ 视为成功；
+    ///  - 2xx + 非 JSON（纯文本/HTML 片段）→ 视为成功，取前 200 字作为 message。
     static func parseResponse(status: Int, body: String) throws -> UJingResult {
         let trimmed = body.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
@@ -551,8 +551,8 @@ enum UJingAPI {
     /// 账户余额。
     ///
     /// 上游明确写了两个坑：
-    ///  · query 名是 `serviceSubjectId`，不是 `subjectId`，漏了直接返回 1002；
-    ///  · 返回 `data.{rechargeBalance, giftBalance, channelBalance}`，单位是**分**。
+    ///  - query 名是 `serviceSubjectId`，不是 `subjectId`，漏了直接返回 1002；
+    ///  - 返回 `data.{rechargeBalance, giftBalance, channelBalance}`，单位是**分**。
     ///
     /// ⚠️ 未用真实响应验证（需要重新登录，会再发一条短信）。
     static func balance(

@@ -4,9 +4,9 @@ import WebKit
 /// 学习通 Cookie 桥接。
 ///
 /// 为什么需要这一层：
-///  · `WKWebView` 的 Cookie 存在自己的 `WKWebsiteDataStore` 里；
-///  · `URLSession` 用的是 `HTTPCookieStorage`；
-///  · **两者默认不共享**。学习通在网页里登录成功，座位/作业这些接口仍然用不上。
+///  - `WKWebView` 的 Cookie 存在自己的 `WKWebsiteDataStore` 里；
+///  - `URLSession` 用的是 `HTTPCookieStorage`；
+///  - **两者默认不共享**。学习通在网页里登录成功，座位/作业这些接口仍然用不上。
 ///
 /// 所以登录完成后要把 `chaoxing.com` 域的 Cookie 复制一份到 `HTTPCookieStorage`。
 /// 只复制、不改写；不落盘明文，不碰密码。

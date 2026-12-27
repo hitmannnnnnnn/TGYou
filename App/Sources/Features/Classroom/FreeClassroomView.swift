@@ -209,13 +209,13 @@ struct FreeClassroomView: View {
             Text("条件")
         } footer: {
             if let fetchedAt, !dayEnded {
-                Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened)) · 缓存1小时")
+                Text("更新于 \(fetchedAt.formatted(date: .omitted, time: .shortened))，缓存 1 小时")
             }
             if isSportsCategory {
-                Text("\(dateText) · \(buildingName)")
+                Text("\(dateText) \(buildingName)")
                 Text("按原始节次列出记录。")
             } else {
-                Text("\(dateText) · \(buildingName)\(loading || page.sections.isEmpty || !missingPeriods.isEmpty ? "" : " · \(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
+                Text("\(dateText) \(buildingName)\(loading || page.sections.isEmpty || !missingPeriods.isEmpty ? "" : "，\(mode == .bySection ? "同时空闲" : "空闲") \(rows.count) 间")")
             }
             if !isSportsCategory && mode == .bySection && !selectedPeriods.isEmpty {
                 Text("显示在所选节次均空闲的教室，蓝格为该教室全天已查询的空闲节次。")

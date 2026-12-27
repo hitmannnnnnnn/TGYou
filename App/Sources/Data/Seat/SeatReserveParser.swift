@@ -67,11 +67,11 @@ enum SeatReserveParser {
         guard !id.isEmpty else { return nil }
         let room = ["firstLevelName", "secondLevelName", "thirdLevelName"]
             .compactMap { string(item[$0]).nonEmpty }
-            .joined(separator: " · ")
+            .joined(separator: " ")
         return Reserve(
             id: id,
             seatNum: string(item["seatNum"]),
-            room: room.isEmpty ? string(item["roomName"]) : room,
+            room: room.isEmpty ? string(item["roomName"]).campusDisplayText : room,
             roomID: string(item["roomId"]),
             status: int(item["status"]),
             startMs: int64(item["startTime"]),

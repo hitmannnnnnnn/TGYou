@@ -158,7 +158,7 @@ private struct SchoolRow: View {
                 if school.doubleFirstClass { Badge("双一流") }
                 if school.hasGraduateSchool { Badge("研究生院") }
             }
-            Text([school.region, school.department].filter { !$0.isEmpty }.joined(separator: " · "))
+            Text([school.region, school.department.campusDisplayText].filter { !$0.isEmpty }.joined(separator: " "))
                 .font(.caption2)
                 .foregroundStyle(.secondary)
         }

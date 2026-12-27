@@ -5,9 +5,9 @@ import Foundation
 /// 单次课的临时调整（调课 / 停课）。
 ///
 /// 和另外两种机制的区别：
-///  · `CustomCourse` 是「凭空加一门课」，会一直存在；
-///  · `hiddenCourses` 是「永久隐藏某个格子」，按 stableKey 生效，不区分周；
-///  · 本类是「第 13 周周二 3-4 节这次不上了」这种一次性情况 ——
+///  - `CustomCourse` 是「凭空加一门课」，会一直存在；
+///  - `hiddenCourses` 是「永久隐藏某个格子」，按 stableKey 生效，不区分周；
+///  - 本类是「第 13 周周二 3-4 节这次不上了」这种一次性情况 ——
 ///    教务系统不会同步，而每周都隐藏又不合适。
 struct CourseAdjustment: Codable, Hashable, Identifiable {
     static let kindSuspend = "suspend"

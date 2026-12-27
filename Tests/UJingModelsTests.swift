@@ -149,14 +149,14 @@ final class UJingModelsTests: XCTestCase {
         order.storeName = "合成门店"
         order.deviceNo = "3"
         var saved = WasherSavedState()
-        XCTAssertEqual(saved.syncFavorite(from: order)?.name, "合成门店 · 3 号机")
+        XCTAssertEqual(saved.syncFavorite(from: order)?.name, "合成门店 3 号机")
         guard saved.favorites.count == 1 else { return XCTFail("未添加设备") }
         saved.favorites[0].customName = "自定义"
         saved.favorites[0].qr = "synthetic-qr"
         order.id += 1
         order.deviceNo = "4"
         let updated = saved.syncFavorite(from: order)
-        XCTAssertEqual(updated?.name, "合成门店 · 4 号机")
+        XCTAssertEqual(updated?.name, "合成门店 4 号机")
         XCTAssertEqual(updated?.displayName, "自定义")
         XCTAssertEqual(updated?.qr, "synthetic-qr")
         order.deviceID = ""
@@ -169,13 +169,13 @@ final class UJingModelsTests: XCTestCase {
             id: 1, deviceTypeName: "波轮机", deviceNo: "2", storeName: "示例苑",
             createAt: "", status: "50", statusRemark: "", payFlag: 1, remainTime: 0
         )
-        XCTAssertEqual(order.deviceText, "示例苑 · 2 号机")
+        XCTAssertEqual(order.deviceText, "示例苑 2 号机")
 
         order.storeName = ""
         XCTAssertEqual(order.deviceText, "2 号机")
 
         order.deviceNo = ""
-        XCTAssertEqual(order.deviceText, "", "两者都空时不要拼出「 · 」")
+        XCTAssertEqual(order.deviceText, "", "两者都空时不要拼出「 」")
     }
 
     // MARK: - 失败路径

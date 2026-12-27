@@ -13,9 +13,9 @@ import Foundation
 /// ```
 ///
 /// 与 Android 的差异（有意为之）：
-///  · Android 还要额外打包 `shared_prefs/`；iOS 的设置全部在 `settings.json` 里，
+///  - Android 还要额外打包 `shared_prefs/`；iOS 的设置全部在 `settings.json` 里，
 ///    没有对应的独立目录，所以不涉及；
-///  · `includeAccounts=false` 时排除 `settings.json` 与 `power.json`
+///  - `includeAccounts=false` 时排除 `settings.json` 与 `power.json`
 ///    （这两个文件中含有账号与加密密码）。
 final class BackupManager {
 

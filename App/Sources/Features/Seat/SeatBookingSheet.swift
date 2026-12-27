@@ -183,7 +183,7 @@ struct SeatBookingSheet: View {
             )
             switch SeatBooking.parseSubmit(text) {
             case .success:
-                message = "预约成功：\(room.name) \(range.start)–\(range.end) · \(seat) 号"
+                message = "预约成功：\(room.name) \(range.start)–\(range.end)，座位号 \(seat)"
             case .outsideWindow(let detail):
                 message = """
                 这个时段现在约不了（服务端拒绝了这次提交）。

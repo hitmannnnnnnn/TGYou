@@ -12,7 +12,7 @@ struct CourseChange: Codable, Hashable, Identifiable {
     var type: String
     /// 课程名
     var course: String
-    /// 变化明细（渲染用文本，如「周一 3-4节 · 明科楼1309 → 周五 6-7节 · 明理S205」）
+    /// 变化明细（渲染用文本，如「周一 3-4节，明科楼1309 → 周五 6-7节，明理S205」）
     var detail: String
     /// 检测时间戳
     var detectedAt: Int64

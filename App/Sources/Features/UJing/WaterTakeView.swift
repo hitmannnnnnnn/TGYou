@@ -55,7 +55,7 @@ struct WaterTakeView: View {
                             }
                             Button("取消", role: .cancel) {}
                         } message: {
-                            Text("\(state.deviceLabel) · 将从 U净 余额扣费，请确认已放好水杯。")
+                            Text("\(state.deviceLabel)，将从 U净 余额扣费，请确认已放好水杯。")
                         }
                 }
                 .listRowBackground(CampusRowBackground())
@@ -105,7 +105,7 @@ private struct WaterHistoryView: View {
                         Spacer()
                         Text(order.priceText).monospacedDigit().fixedSize()
                     }
-                    Text("\(order.createAtText) · \(order.payModeName)")
+                    Text("\(order.createAtText) \(order.payModeName)")
                         .font(.subheadline).foregroundStyle(.secondary)
                     Button {
                         adding = order.id
@@ -363,8 +363,8 @@ final class WaterTakeState: ObservableObject {
             }
             stepText = ""
             statusText = start.session.forceSmartCard
-                ? "已受理 · 这台是一卡通模式，请在机器上刷卡出水"
-                : "已受理 · 取水已启动，请直接接水"
+                ? "订单已受理，这台是一卡通模式，请在机器上刷卡出水"
+                : "订单已受理，取水已启动，请直接接水"
 
             // 轮询确认（失败不影响「已下单」这个事实，只影响提示）
             stepText = "正在确认状态…"
