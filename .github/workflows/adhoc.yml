@@ -20,7 +20,7 @@ permissions:
 concurrency: tgyou-adhoc
 jobs:
   adhoc:
-    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/fix/ujing-account-validation' && github.run_number == 64 && github.run_attempt == 1 && github.actor == 'hitmannnnnnnn')
+    if: github.ref == 'refs/heads/main'
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 55
     env:
