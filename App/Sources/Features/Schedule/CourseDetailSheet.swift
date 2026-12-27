@@ -81,7 +81,7 @@ struct CourseDetailSheet: View {
         CourseVisibility.isHidden(model.settings.hiddenCourses, course: course)
     }
 
-    /// 「3 条作业 · 2 条笔记」；没有记录时显示「暂无」
+    /// 「3 条作业，2 条笔记」；没有记录时显示「暂无」
     private var notesSummary: String {
         let notes = CourseNotesStore().notes(forCourse: course.name)
         guard !notes.isEmpty else { return "暂无" }
@@ -90,7 +90,7 @@ struct CourseDetailSheet: View {
             guard let count = counts[kind], count > 0 else { return nil }
             return "\(count) 条\(kind.label)"
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: "，")
     }
 
     var body: some View {

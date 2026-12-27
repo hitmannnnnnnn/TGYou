@@ -3,9 +3,9 @@ import Foundation
 /// 主 App 与 Widget 共享的一份「今天要上的课」快照。
 ///
 /// 为什么不直接让 Widget 读课表缓存：
-///  · Widget 扩展是独立进程，只该读一份小而稳定的数据；
-///  · 课表缓存结构会随移植演进，Widget 不该跟着变；
-///  · 这里只保留渲染需要的字段，避免把整个模型搬进扩展。
+///  - Widget 扩展是独立进程，只该读一份小而稳定的数据；
+///  - 课表缓存结构会随移植演进，Widget 不该跟着变；
+///  - 这里只保留渲染需要的字段，避免把整个模型搬进扩展。
 struct WidgetSnapshot: Codable, Equatable {
     struct Course: Codable, Equatable, Identifiable {
         var name: String
@@ -14,7 +14,7 @@ struct WidgetSnapshot: Codable, Equatable {
         var teacher: String? = nil
         var subtitle: String {
             [teacher ?? "", place].map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
-                .filter { !$0.isEmpty }.joined(separator: " · ")
+                .filter { !$0.isEmpty }.joined(separator: " ")
         }
         /// 开始时刻，如 "08:00"
         var timeText: String

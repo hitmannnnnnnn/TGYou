@@ -4,9 +4,9 @@ import XCTest
 /// 座位预约的房间列表。
 ///
 /// 数据来源说明（严格遵守「不编造」）：
-///  · `seat_not_logged_in.json` —— **真实抓包**，2026-12-05 请求
+///  - `seat_not_logged_in.json` —— **真实抓包**，2026-12-05 请求
 ///    `reserve.chaoxing.com/data/apps/seatengine/room/list` 得到；
-///  · 下面的成功态 JSON 是**合成的**，字段名取自上游 `SeatRepository.kt` 的解析代码，
+///  - 下面的成功态 JSON 是**合成的**，字段名取自上游 `SeatRepository.kt` 的解析代码，
 ///    具体值由我构造。**成功态的真实响应需要学习通登录态才能抓到**，
 ///    在拿到真机样本前，这个测试只保证「按已知字段名能解析」，不保证线上仍然如此。
 final class SeatAPITests: XCTestCase {
@@ -85,7 +85,7 @@ final class SeatAPITests: XCTestCase {
         XCTAssertEqual(rooms.count, 2, "没有 id 的房间应被丢弃")
 
         XCTAssertEqual(rooms[0].id, "9001")
-        XCTAssertEqual(rooms[0].name, "二楼 · 文学借阅区", "三级分类为空时不参与拼接")
+        XCTAssertEqual(rooms[0].name, "二楼 文学借阅区", "三级分类为空时不参与拼接")
         XCTAssertEqual(rooms[0].capacity, 120)
         XCTAssertEqual(rooms[0].openText, "08:00-22:00", "周六应取 sat 的时段")
         XCTAssertEqual(rooms[0].available, -1, "列表接口不给可用数")

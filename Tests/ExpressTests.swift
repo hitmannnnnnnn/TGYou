@@ -11,7 +11,7 @@ final class ExpressTests: XCTestCase {
         XCTAssertEqual(Set(rows.map(\.id)).count, 2)
         XCTAssertEqual(first.station, "东区（丰巢柜）")
         XCTAssertEqual(first.status, "待取件")
-        XCTAssertEqual(first.summary, "寄 甲*** · 收 乙***")
+        XCTAssertEqual(first.summary, "寄 甲***，收 乙***")
         XCTAssertTrue(first.pickupCode.isEmpty)
         XCTAssertTrue(first.number.isEmpty)
         let regular = try ExpressParser.sfParcels(["obj": [["storeName": "西区", "pickUpCode": "0123"]]])

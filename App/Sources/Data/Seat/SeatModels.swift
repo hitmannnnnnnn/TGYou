@@ -10,12 +10,13 @@ struct SeatRoom: Identifiable, Equatable, Hashable {
     var available: Int
 
     // 只改展示，预约仍用原始房间 ID 和名称。
-    static func displayParts(_ name: String) -> (floor: String?, area: String) {
+    static func displayParts(_ rawName: String) -> (floor: String?, area: String) {
+        let name = rawName.campusDisplayText
         guard let split = name.firstIndex(of: "楼") else { return (nil, name) }
         let prefix = String(name[..<split]).trimmingCharacters(in: .whitespaces)
         let digits = ["零", "一", "二", "三", "四", "五", "六", "七", "八", "九", "十"]
         let area = String(name[name.index(after: split)...])
-            .trimmingCharacters(in: CharacterSet(charactersIn: " ·•-　"))
+            .trimmingCharacters(in: CharacterSet(charactersIn: " \u{00B7}\u{2022}-　"))
         guard let floor = Int(prefix) ?? digits.firstIndex(of: prefix), floor > 0, !area.isEmpty
         else { return (nil, name) }
         return ("\(floor)F", area)
@@ -25,9 +26,9 @@ struct SeatRoom: Identifiable, Equatable, Hashable {
 // ⚠️ 关于「选座」的边界（别被模型误导）
 //
 // 上游 `SeatRepository` 还有三块能力，iOS 版**有意不实现**：
-//   · 时段切片 `slots(roomId:day:)` / `intervals(...)`
-//   · 每个座位的占用区间 `usedTimes(...)`
-//   · 真正的选座提交 `reserve(...)`
+//   - 时段切片 `slots(roomId:day:)` / `intervals(...)`
+//   - 每个座位的占用区间 `usedTimes(...)`
+//   - 真正的选座提交 `reserve(...)`
 //
 // 原因：
 //   1. 这些接口要学习通 Cookie，我没有可用账号，拿不到一条真实响应；

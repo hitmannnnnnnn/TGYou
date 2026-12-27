@@ -159,7 +159,7 @@ struct SeatListView: View {
                             room.openText,
                             room.capacity > 0 ? "共 \(room.capacity) 座" : ""
                         ].filter { !$0.isEmpty }
-                        Text(details.joined(separator: "  ·  "))
+                        Text(details.joined(separator: " "))
                             .font(.footnote.monospacedDigit())
                             .foregroundStyle(.secondary)
                     }

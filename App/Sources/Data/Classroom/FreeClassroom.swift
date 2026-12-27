@@ -331,7 +331,7 @@ final class FreeClassroomRepository {
         if let used = diag["iframe_used"] as? String, !used.isEmpty {
             parts.append("已用 iframe")
         }
-        return parts.joined(separator: " · ")
+        return parts.joined(separator: " ")
     }
 
     private static func brief(_ object: [String: Any]) -> String {

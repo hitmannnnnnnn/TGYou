@@ -82,7 +82,7 @@ struct StatsView: View {
                                 .frame(width: 8, height: 8)
                             Text(item.label)
                             Spacer()
-                            Text("\(item.lessons) 节 · \(format(item.credits, 1)) 学分")
+                            Text("\(item.lessons) 节，\(format(item.credits, 1)) 学分")
                                 .font(.caption.monospacedDigit())
                                 .foregroundStyle(.secondary)
                         }
@@ -118,8 +118,8 @@ struct StatsView: View {
             }
             .padding(.vertical, 2)
 
-            LabeledContent("早餐", value: "\(index.breakfastTag) · \(index.breakfastMissRate)%")
-            LabeledContent("熬夜", value: "\(index.nightRisk) · 最晚 \(index.latestEndText) 下课")
+            LabeledContent("早餐", value: "\(index.breakfastTag)，\(index.breakfastMissRate)%")
+            LabeledContent("熬夜", value: "\(index.nightRisk)，最晚 \(index.latestEndText) 下课")
             LabeledContent(
                 "喘息",
                 value: "\(index.breathHalfDays)/\(index.totalHalfDays) 个半天"
@@ -151,11 +151,11 @@ struct StatsView: View {
             LabeledContent("连堂段数（≥4 节）", value: "\(index.chain4Count) 段")
             LabeledContent(
                 "最长连续",
-                value: "\(index.maxContinuousText) · \(index.maxContinuousPeriods) 节"
+                value: "\(index.maxContinuousText)，\(index.maxContinuousPeriods) 节"
             )
             LabeledContent(
                 "坐牢天数",
-                value: "上午 \(index.amPrisonDays) · 下午 \(index.pmPrisonDays) · 全天 \(index.fullPrisonDays)"
+                value: "上午 \(index.amPrisonDays)，下午 \(index.pmPrisonDays)，全天 \(index.fullPrisonDays)"
             )
 
             Text(index.roast)
@@ -170,8 +170,8 @@ struct StatsView: View {
         return Section("空闲时间（第 \(model.week) 周）") {
             LabeledContent("每日平均空闲", value: "\(analysis.avgFreeMinutes) 分钟")
             LabeledContent(
-                "大段 · 短空闲 · 碎片",
-                value: "\(analysis.bigCount) · \(analysis.shortCount) · \(analysis.fragCount)"
+                "大段、短空闲、碎片",
+                value: "\(analysis.bigCount) / \(analysis.shortCount) / \(analysis.fragCount)"
             )
 
             ForEach(topBlocks) { block in

@@ -7,9 +7,9 @@
     python scripts/ci.py logs <run_id>   # 抓指定 run 的日志并打印失败摘要
 
 Token 来源（按顺序查找，都没有就匿名只读）：
-    · 环境变量 GITHUB_TOKEN / GH_TOKEN
-    · --token-file 指定的文件
-    · 工作区 .tools/github_token.txt（仓库上一级目录）
+    - 环境变量 GITHUB_TOKEN / GH_TOKEN
+    - --token-file 指定的文件
+    - 工作区 .tools/github_token.txt（仓库上一级目录）
 
 匿名只读够用来看 status/watch（公开仓库 60 次/小时）；
 logs 必须带 token（Actions 日志接口要求鉴权）。

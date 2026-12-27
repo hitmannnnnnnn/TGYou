@@ -4,9 +4,9 @@ import XCTest
 /// 充值：档位解析、支付判定、支付参数提取。
 ///
 /// 三个端点与字段名来自上游已用真实响应验证过的实现：
-///   · 档位 `data.list[].{id, price(分), giftAmount(分)}`
-///   · 建单返回 `data.payInfo.orderInfo`
-///   · 状态 `data.status == 2` 表示已支付（注意不是订单的 "3"）
+///   - 档位 `data.list[].{id, price(分), giftAmount(分)}`
+///   - 建单返回 `data.payInfo.orderInfo`
+///   - 状态 `data.status == 2` 表示已支付（注意不是订单的 "3"）
 final class UJingRechargeTests: XCTestCase {
 
     private func result(_ data: Any?) -> UJingAPI.UJingResult {
@@ -57,7 +57,7 @@ final class UJingRechargeTests: XCTestCase {
         XCTAssertEqual(items.map(\.id), [1, 2, 3], "按金额从小到大")
         XCTAssertEqual(items[0].priceText, "20.00 元")
         XCTAssertEqual(items[0].titleText, "充 20.00 元")
-        XCTAssertEqual(items[1].titleText, "充 50.00 元 · 送 2.00 元")
+        XCTAssertEqual(items[1].titleText, "充 50.00 元 送 2.00 元")
         XCTAssertEqual(items[1].totalFen, 5200)
     }
 

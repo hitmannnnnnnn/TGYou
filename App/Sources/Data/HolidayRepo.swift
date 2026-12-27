@@ -30,8 +30,8 @@ enum HolidayError: Error, LocalizedError {
 ///
 /// 数据源用 timor.tech 的公开接口（无 key、按年返回整年安排），
 /// 拉到之后按年写进 `<container>/holidays_<year>.json`，之后优先读缓存：
-///   · 校园网 / 弱网时也能用上次的结果；
-///   · 同一年的数据不会每次进页面都重新请求。
+///   - 校园网 / 弱网时也能用上次的结果；
+///   - 同一年的数据不会每次进页面都重新请求。
 enum HolidayRepo {
     private static let lock = NSLock()
     nonisolated(unsafe) private static var mem: [Int: [HolidayDay]] = [:]

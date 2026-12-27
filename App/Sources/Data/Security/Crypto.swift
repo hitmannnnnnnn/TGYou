@@ -6,8 +6,8 @@ import Security
 ///
 /// Android 用 Android Keystore 里的 AES-256-GCM 密钥；iOS 用 Keychain 里存的一把
 /// 随机 256 位对称密钥。硬件差异：
-///  · Android Keystore 可以是硬件-backed（TEE/StrongBox）；
-///  · iOS 的 Secure Enclave **只支持 P-256 非对称密钥**，不做 AES，
+///  - Android Keystore 可以是硬件-backed（TEE/StrongBox）；
+///  - iOS 的 Secure Enclave **只支持 P-256 非对称密钥**，不做 AES，
 ///    所以这里只能是「Keychain（软件保护）+ CryptoKit AES-GCM」。
 ///    仍然满足「密钥不出 Keychain、密文不落明文密码」的目标。
 ///

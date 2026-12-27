@@ -55,9 +55,9 @@ enum AlipayLauncher {
     /// ★ 服务端返回的 orderInfo 本身就可能已经是百分号编码的（实测：
     ///   `biz_content=%7B%22time_expire%22%3A%222026-12-07+02%3A09%3A22%22…`），
     ///   其中空格用 `+` 表示。这种串必须原样交给支付宝：
-    ///   · 解码后再编码，会把 `+` 变成 `%2B`，支付宝解出来是字面 `+` 而不是空格，
+    ///   - 解码后再编码，会把 `+` 变成 `%2B`，支付宝解出来是字面 `+` 而不是空格，
     ///     `time_expire` 变形 → RSA2 校验失败 → **收银台白屏**；
-    ///   · 也只有原样透传才能让 `%7B` 这类转义保持有效。
+    ///   - 也只有原样透传才能让 `%7B` 这类转义保持有效。
     static func payURLRaw(orderInfo: String) -> URL? {
         let raw = orderInfo.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !raw.isEmpty else { return nil }

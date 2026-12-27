@@ -288,8 +288,8 @@ final class AppModel {
     /// 导出原始课表响应（排障用）。
     ///
     /// URP 的诊断接口要带着验证码登录，所以：
-    ///  · 会话还活着时能直接拿到原始 JSON（字段名核对用）；
-    ///  · 会话过期会返回 NEED_CAPTCHA，这时提示用户先同步一次再回来。
+    ///  - 会话还活着时能直接拿到原始 JSON（字段名核对用）；
+    ///  - 会话过期会返回 NEED_CAPTCHA，这时提示用户先同步一次再回来。
     func rawScheduleDump() -> String {
         guard let password = Crypto.decryptOrNil(settings.passwordEnc) else {
             return "本地密码无法解密：请到「我的 → 教务系统账户」重新输入一次密码"
@@ -448,8 +448,8 @@ final class AppModel {
     /// App 回到前台时要做的事。
     ///
     /// iOS 与 Android 的关键差异：
-    ///  · 通知排期只有 7 天有效，不重排就会「某天开始收不到提醒」；
-    ///  · 没有后台定时任务，自动备份只能挂在进前台这个时机。
+    ///  - 通知排期只有 7 天有效，不重排就会「某天开始收不到提醒」；
+    ///  - 没有后台定时任务，自动备份只能挂在进前台这个时机。
     func handleForeground() {
         refreshWidgetSnapshot()
         Task { await rescheduleReminders() }

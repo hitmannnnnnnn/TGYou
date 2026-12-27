@@ -300,7 +300,7 @@ final class ScheduleRepository: @unchecked Sendable {
                 ? String(dayNames[dayNames.index(dayNames.startIndex, offsetBy: index)])
                 : "?"
             let place = course.place.isEmpty ? "待定" : course.place
-            return "周\(day) \(course.startPeriod)-\(course.endPeriod)节 · \(place)"
+            return "周\(day) \(course.startPeriod)-\(course.endPeriod)节，\(place)"
         }
 
         for (name, newList) in newByName {

@@ -214,7 +214,7 @@ private struct ScoreRow: View {
         if !item.credit.isEmpty { parts.append("\(item.credit) 学分") }
         if !item.gpa.isEmpty { parts.append("绩点 \(item.gpa)") }
         if !item.term.isEmpty { parts.append(item.term) }
-        return parts.isEmpty ? level.label : parts.joined(separator: " · ")
+        return parts.isEmpty ? level.label : parts.joined(separator: " ")
     }
 
     private var color: Color {

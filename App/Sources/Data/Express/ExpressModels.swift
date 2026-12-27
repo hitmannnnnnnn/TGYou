@@ -353,7 +353,7 @@ enum ExpressParser {
                 return "\(label) \(first)***"
             }
             let summary = [contact("originateContacts", "寄"), contact("destinationContacts", "收")]
-                .compactMap { $0 }.joined(separator: " · ")
+                .compactMap { $0 }.joined(separator: "，")
             return ExpressParcel(id: "sf-campus-\(index)", station: station, number: "",
                                  pickupCode: code, summary: summary, status: "待取件")
         }

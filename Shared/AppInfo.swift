@@ -1,5 +1,13 @@
 import Foundation
 
+extension String {
+    /// 清理历史缓存或外部返回的分隔符，不更改原始名称和请求参数。
+    var campusDisplayText: String {
+        guard contains("\u{00B7}") || contains("\u{2022}") else { return self }
+        return replacingOccurrences(of: "[ 　]*[\u{00B7}\u{2022}][ 　]*", with: " ", options: .regularExpression)
+    }
+}
+
 /// App 版本信息。
 ///
 /// 显示的版本号来自 `Info.plist`（由 `project.yml` 写入），不是硬编码常量——
@@ -26,7 +34,7 @@ enum AppInfo {
         let symbols = Bundle.main.object(forInfoDictionaryKey: "CFBundleExecutable") as? String
         let build = displayVersion
         let executable = symbols ?? "TGYou"
-        return "\(executable) \(build) · iOS \(UIDeviceInfo.systemVersion)"
+        return "\(executable) \(build)，iOS \(UIDeviceInfo.systemVersion)"
     }
 }
 

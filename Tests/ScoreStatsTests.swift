@@ -128,7 +128,7 @@ final class ScoreStatsTests: XCTestCase {
     func testExamTimeDisplay() {
         // 合成样例，包含跨年、无周次和教务特殊说明。
         let exam = ExamTimeDisplay("20周 2031-01-02 星期四 10:30-12:10")
-        XCTAssertEqual(exam.dateLine, "2031年1月2日 周四 · 第20周")
+        XCTAssertEqual(exam.dateLine, "2031年1月2日 周四 第20周")
         XCTAssertEqual(exam.timeLine, "10:30 – 12:10")
         XCTAssertEqual(ExamTimeDisplay("2031-12-15 08:00-10:00").dateLine, "2031年12月15日")
         let other = ExamTimeDisplay("时间待定，以通知为准")

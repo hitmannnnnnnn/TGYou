@@ -25,8 +25,8 @@ func mergedCourses(_ schedule: CachedSchedule?, _ settings: AppSettings) -> [Cou
 /// 「现在是学期里的哪个阶段」。
 ///
 /// 之前这件事被算了三遍，而且结果不一致：
-///  · `currentWeek` 把周次**夹到** `termWeeks` —— 学期结束后仍返回第 16 周；
-///  · `AgendaBuilder.isInTerm` 用未夹取的周次判断 —— 学期结束后返回「不在学期内」。
+///  - `currentWeek` 把周次**夹到** `termWeeks` —— 学期结束后仍返回第 16 周；
+///  - `AgendaBuilder.isInTerm` 用未夹取的周次判断 —— 学期结束后返回「不在学期内」。
 /// 于是同一时刻课表页显示「第 16 周有课」，日程页说「学期已结束」。
 ///
 /// 现在统一由 `EffectiveCourses.phase` 判定，两处都从它派生。
@@ -166,8 +166,8 @@ enum EffectiveCourses {
         // ③ 套规则，并把占位滤掉。
         //
         //   两个「不做」的条件都要显式处理，且都必须继续往下走去滤 hiddenCourses：
-        //     · adjustments 为空   → 没有规则可套，用原列表
-        //     · w <= 0（周次未知） → 不能套 applyAdjustments，因为它内部按
+        //     - adjustments 为空   → 没有规则可套，用原列表
+        //     - w <= 0（周次未知） → 不能套 applyAdjustments，因为它内部按
         //       coversWeek(week) 判断，传 0 会把所有课当成「本周不上」，通知会全部消失。
         //       这时保持「全部课程都算本周」的旧行为。
         let afterAdjust: [CourseBlock]

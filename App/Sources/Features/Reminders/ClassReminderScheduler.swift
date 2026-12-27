@@ -4,9 +4,9 @@ import UserNotifications
 /// 把 `ReminderPlanner` 排出来的计划落成系统本地通知。
 ///
 /// iOS 的约束：
-///  · 待发通知上限 64 条，所以留 60 条预算给课表提醒；
-///  · 没有「到点现算」的能力，App 每次进前台 / 同步成功后都要重排；
-///  · 全部用非重复的日历触发器，日期是算好的绝对时间。
+///  - 待发通知上限 64 条，所以留 60 条预算给课表提醒；
+///  - 没有「到点现算」的能力，App 每次进前台 / 同步成功后都要重排；
+///  - 全部用非重复的日历触发器，日期是算好的绝对时间。
 ///
 /// 计划窗口给到 21 天，再按触发时间截断到 60 条：
 /// 课多的人自然被截到一周左右（和以前一样），课少的人则能覆盖两三周 ——
@@ -111,9 +111,9 @@ enum ClassReminderScheduler {
 
     private static func title(for item: ReminderPlanner.Planned) -> String {
         switch item.kind {
-        case .before: return "即将上课 · \(item.courseName)"
-        case .start: return "上课时间到 · \(item.courseName)"
-        case .end: return "下课了 · \(item.courseName)"
+        case .before: return "\(item.courseName)即将上课"
+        case .start: return "\(item.courseName)开始上课"
+        case .end: return "\(item.courseName)已下课"
         }
     }
 }

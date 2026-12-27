@@ -3,10 +3,10 @@ import Foundation
 /// 课程类型画像：一周上多少节、多少学分、专业课与水课的比例。
 ///
 /// 对应 Kotlin `StatsCalculator.typePortrait`。规则要留意：
-///  · 同一门课可能被教务拆成多条（不同节次/不同周次），先按课名聚合；
-///  · 学分优先用用户手动填的 `CourseMeta.credits`，没填就按「每周节数」估算；
-///  · 类型优先用 `CourseMeta.type`，没填就按课名推断；
-///  · 「学分含金量」= 总节数 / 总学分，用来衡量这门课占多少时间拿多少分。
+///  - 同一门课可能被教务拆成多条（不同节次/不同周次），先按课名聚合；
+///  - 学分优先用用户手动填的 `CourseMeta.credits`，没填就按「每周节数」估算；
+///  - 类型优先用 `CourseMeta.type`，没填就按课名推断；
+///  - 「学分含金量」= 总节数 / 总学分，用来衡量这门课占多少时间拿多少分。
 struct CourseTypeStat: Equatable, Identifiable {
     var type: String
     var lessons: Int

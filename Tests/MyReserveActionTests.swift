@@ -9,7 +9,7 @@ final class MyReserveActionTests: XCTestCase {
 
     private func reserve(_ status: Int, startMs: Int64 = 0, endMs: Int64 = 0) -> MyReservesView.Reserve {
         MyReservesView.Reserve(
-            id: "r1", seatNum: "12", room: "三楼 · 社科一借阅区",
+            id: "r1", seatNum: "12", room: "三楼 社科一借阅区",
             status: status, startMs: startMs, endMs: endMs
         )
     }

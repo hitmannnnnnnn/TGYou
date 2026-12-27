@@ -3,9 +3,9 @@ import Foundation
 /// 店铺小票充值（余额充值）的模型与解析。
 ///
 /// 三个端点（上游 `UJingApi` 里已用真实响应验证过）：
-///   · `GET app/bill/recharge/itemV2`       → 档位列表，单位【分】
-///   · `POST bill/recharge/create`          → 建单，返回 payInfo
-///   · `GET bill/rechargeOrder/lastStatus`  → 支付状态，`status == 2` 表示已支付
+///   - `GET app/bill/recharge/itemV2`       → 档位列表，单位【分】
+///   - `POST bill/recharge/create`          → 建单，返回 payInfo
+///   - `GET bill/rechargeOrder/lastStatus`  → 支付状态，`status == 2` 表示已支付
 enum UJingRecharge {
 
     /// 只能由首页所查的小票实时余额生成，登录主体不能用于购票。
@@ -57,9 +57,9 @@ enum UJingRecharge {
 
         var priceText: String { String(format: "%.2f 元", Double(priceFen) / 100) }
         var giftText: String { String(format: "%.2f 元", Double(giftFen) / 100) }
-        /// 「充 50.00 元 · 送 2.00 元」
+        /// 「充 50.00 元 送 2.00 元」
         var titleText: String {
-            giftFen > 0 ? "充 \(priceText) · 送 \(giftText)" : "充 \(priceText)"
+            giftFen > 0 ? "充 \(priceText) 送 \(giftText)" : "充 \(priceText)"
         }
         /// 到账总额（分）
         var totalFen: Int { priceFen + giftFen }

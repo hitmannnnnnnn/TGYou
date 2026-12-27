@@ -11,8 +11,8 @@ import Foundation
 ///    保证 App 不会因为跨年而永远显示「已结束」。
 ///
 /// ⚠️ 已知表里**只有两个日期**，都来自上游代码，不是我编的：
-///   · 2026-12-12 —— 上游注释写明「主人确认」
-///   · 2027-06-19 —— 上游注释写明「按规则推算，待官方公告后校正」
+///   - 2026-12-12 —— 上游注释写明「主人确认」
+///   - 2027-06-19 —— 上游注释写明「按规则推算，待官方公告后校正」
 /// 官方公告新日期后，改 `knownDates` 即可，不要在这里加猜测值。
 enum CetCountdown {
 
@@ -132,9 +132,9 @@ enum CetCountdown {
         let month = parts.month ?? 0
         let dayOfMonth = parts.day ?? 0
         switch days {
-        case 0: return "\(month) 月 \(dayOfMonth) 日 · 加油"
-        case 1: return "\(month) 月 \(dayOfMonth) 日 · 稳住"
-        case let n where n > 0: return "考六级 · \(month) 月 \(dayOfMonth) 日"
+        case 0: return "\(month) 月 \(dayOfMonth) 日，加油"
+        case 1: return "\(month) 月 \(dayOfMonth) 日，稳住"
+        case let n where n > 0: return "六级考试时间为 \(month) 月 \(dayOfMonth) 日"
         default: return ""
         }
     }

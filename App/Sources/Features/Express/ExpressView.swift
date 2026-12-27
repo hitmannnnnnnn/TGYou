@@ -188,7 +188,7 @@ struct ExpressView: View {
                 if state.sfNeedsLogin {
                     Section { Text("顺丰登录已失效，请重新登录").foregroundStyle(.secondary) }
                 } else {
-                    Section("身份码 · 点击放大") {
+                    Section("身份码（点击放大）") {
                         if ExpressRefreshPolicy.isFresh(state.identityAt, now: now), !state.identity.isEmpty {
                             Button { enlarged = true } label: {
                                 ExpressBarcodeView(code: state.identity, large: false).equatable()

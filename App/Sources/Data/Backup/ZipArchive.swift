@@ -4,8 +4,8 @@ import Compression
 /// 最小 ZIP 读写。
 ///
 /// 为什么自己写：
-///  · iOS 没有内置 zip API（AppleArchive 只处理 .aar，不是 zip）；
-///  · 备份包是本地生成、本地读取。
+///  - iOS 没有内置 zip API（AppleArchive 只处理 .aar，不是 zip）；
+///  - 备份包是本地生成、本地读取。
 ///
 /// **写**只用 stored（JSON 为主，压缩收益有限，而且省掉一个压缩器）；
 /// **读**同时支持 stored(0) 与 deflate(8) —— Android 端的 `ZipOutputStream`

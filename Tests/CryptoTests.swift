@@ -5,8 +5,8 @@ import XCTest
 /// 密码加密。
 ///
 /// 分两层测：
-///  · **算法与格式**：用注入的密钥测，任何环境都能跑（这是主路径）；
-///  · **Keychain 密钥管理**：只在有 Keychain 权限时可跑，否则 `XCTSkip` 并说明原因 ——
+///  - **算法与格式**：用注入的密钥测，任何环境都能跑（这是主路径）；
+///  - **Keychain 密钥管理**：只在有 Keychain 权限时可跑，否则 `XCTSkip` 并说明原因 ——
 ///    CI 是未签名构建，`SecItemAdd` 会返回 -34018，这一层在 CI 上跑不了。
 ///    不能因为「green」就假装它被覆盖了。
 final class CryptoTests: XCTestCase {
@@ -29,7 +29,7 @@ final class CryptoTests: XCTestCase {
     }
 
     func testSealOpenRoundTripChineseAndSymbols() throws {
-        let plain = "密码 pass·word！@#￥%…&*（）"
+        let plain = "密码 pass\u{00B7}word！@#￥%…&*（）"
         XCTAssertEqual(try Crypto.open(try Crypto.seal(plain, key: testKey), key: testKey), plain)
     }
 

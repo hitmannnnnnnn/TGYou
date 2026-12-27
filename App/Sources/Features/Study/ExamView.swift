@@ -145,7 +145,7 @@ struct ExamTimeDisplay {
             return
         }
         let weekday = match.5.map { " 周\($0)" } ?? ""
-        let week = match.1.map { " · 第\($0)周" } ?? ""
+        let week = match.1.map { " 第\($0)周" } ?? ""
         dateLine = "\(match.2)年\(month)月\(day)日\(weekday)\(week)"
         timeLine = "\(match.6) – \(match.7)"
     }

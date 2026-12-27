@@ -4,9 +4,9 @@ import XCTest
 /// 时段过滤与多段合并、座位图解析。
 ///
 /// 三条用户明确提过的需求都在这里钉住：
-///  · 当天的过去时段不该出现在列表里
-///  · 一次可以约多段（第一段开始到最后一段结束）
-///  · 座位图解析不认识结构时必须返回 nil，而不是编出一堆座位
+///  - 当天的过去时段不该出现在列表里
+///  - 一次可以约多段（第一段开始到最后一段结束）
+///  - 座位图解析不认识结构时必须返回 nil，而不是编出一堆座位
 final class SeatSlotSelectionTests: XCTestCase {
 
     private let slots: [(start: String, end: String)] = [

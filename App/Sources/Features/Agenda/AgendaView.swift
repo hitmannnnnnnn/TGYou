@@ -84,7 +84,7 @@ struct AgendaView: View {
 
     private var header: some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(WeekdayIndex.shortName(todayWeekday) + " · 今天")
+            Text(WeekdayIndex.shortName(todayWeekday) + "（今天）")
                 .font(.title2.weight(.semibold))
             HStack(spacing: 8) {
                 Text(dateText)

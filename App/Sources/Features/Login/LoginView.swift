@@ -36,7 +36,7 @@ struct LoginView: View {
                     CampusMark(size: focus == nil ? 86 : 54)
                         .padding(.bottom, 10)
                     Text("TGYou").font(.system(.largeTitle, design: .rounded, weight: .bold))
-                    Text("天津工业大学 · 校园助手").font(.subheadline).foregroundStyle(.secondary)
+                    Text("天津工业大学校园助手").font(.subheadline).foregroundStyle(.secondary)
                 }
                 .padding(.bottom, focus == nil ? 18 : 0)
 

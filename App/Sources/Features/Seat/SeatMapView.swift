@@ -30,7 +30,7 @@ struct SeatMapView: View {
                         )
                     } else {
                         if let range {
-                            Text("\(day) · \(range.start)–\(range.end)")
+                            Text("\(day) \(range.start)–\(range.end)")
                                 .font(.caption).foregroundStyle(.secondary)
                         }
 

@@ -74,7 +74,7 @@ struct ShowerView: View {
         Section {
             LabeledContent(
                 "当前状态",
-                value: status.active ? "使用中 · 剩余 \(status.ttlText)" : "未激活"
+                value: status.active ? "使用中，剩余 \(status.ttlText)" : "未激活"
             )
             if !status.storeName.isEmpty {
                 LabeledContent("正在使用", value: status.storeName)

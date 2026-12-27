@@ -18,7 +18,7 @@ final class SeatReserveParserTests: XCTestCase {
         XCTAssertEqual(rows.count, 1)
         XCTAssertEqual(rows[0].id, "r1")
         XCTAssertEqual(rows[0].seatNum, "200")
-        XCTAssertEqual(rows[0].room, "三楼 · 社科一借阅区")
+        XCTAssertEqual(rows[0].room, "三楼 社科一借阅区")
         XCTAssertEqual(rows[0].roomID, "4276")
         XCTAssertEqual(rows[0].status, 0)
     }
@@ -84,11 +84,11 @@ final class SeatReserveParserTests: XCTestCase {
 
     /// roomName 作为楼层名的兜底
     func testRoomNameFallback() {
-        let text = #"{"data":{"reserveList":[{"id":"r","roomName":"四楼 · 理工二"}]}}"#
+        let text = #"{"data":{"reserveList":[{"id":"r","roomName":"四楼 理工二"}]}}"#
         guard case .parsed(let rows) = SeatReserveParser.parse(text),
               let first = rows.first else {
             return XCTFail("应解析成功")
         }
-        XCTAssertEqual(first.room, "四楼 · 理工二")
+        XCTAssertEqual(first.room, "四楼 理工二")
     }
 }

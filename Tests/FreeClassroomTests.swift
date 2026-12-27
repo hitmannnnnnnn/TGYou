@@ -250,7 +250,7 @@ final class FreeClassroomTests: XCTestCase {
         let raw = """
         {"ok":true,"page":2,"page_size":10,"total_count":496,
          "sections":[{"period":5,"label":"第5节","time":"",
-                      "rooms":[{"room":"合成教学楼 · 合成教室","capacity":30}]}]}
+                      "rooms":[{"room":"合成教学楼 合成教室","capacity":30}]}]}
         """
         let page = try FreeClassroomRepository.parse(raw)
         XCTAssertEqual(page.pageNumber, 2)
