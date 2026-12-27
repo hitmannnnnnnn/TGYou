@@ -125,7 +125,7 @@ private struct OfferingRow: View {
 
             HStack(spacing: 8) {
                 if !item.college.isEmpty {
-                    Text(item.college).lineLimit(1)
+                    Text(item.college.campusDisplayText).lineLimit(1)
                 }
                 if !item.degreeType.isEmpty {
                     Text(item.degreeType)
