@@ -213,6 +213,10 @@ enum UJingAPI {
         )
     }
 
+    static func userInfo(token: String) async throws -> UJingResult {
+        try await call(method: "GET", path: "users/", appCode: codeLogin, token: token)
+    }
+
     // MARK: - 饮水（只读）
 
     /// 饮水订单列表。★ 参数是 page/limit（pageNum/pageSize 会报 2040301）。

@@ -392,6 +392,7 @@ struct UJingView: View {
         Task {
             defer { diagnosing = false }
             let subject = snapshot.serviceSubjectID > 0 ? snapshot.serviceSubjectID : UJingAPI.defaultSubjectID
+            async let profile = try? UJingAPI.userInfo(token: snapshot.token)
             let stores = try? await UJingAPI.showerStores(token: snapshot.token, subjectID: subject)
             var school: UJingAPI.UJingResult?
             if let stores, UJingAccount.retrySchool(stores, subject: subject) {
@@ -401,18 +402,19 @@ struct UJingView: View {
             let actualSubject = retried ? UJingAPI.defaultSubjectID : subject
             let codeResponse = try? await UJingAPI.showerCodeGet(token: snapshot.token, subjectID: actualSubject)
             let status = try? await UJingAPI.showerUserStatus(token: snapshot.token, subjectID: actualSubject)
+            let identity = snapshot.profileSummary(await profile)
             let water = try? await UJingAPI.waterOrderList(token: snapshot.token, limit: 1)
             guard account.token == snapshot.token, store.account().token == snapshot.token,
                   diagnostic == summary, !Task.isCancelled else { return }
             func label(_ result: UJingAPI.UJingResult?) -> String {
                 guard let result else { return "无响应" }
                 if result.message.contains("E:001") { return "E:001" }
-                if result.ok, let rows = result.object?["stores"] as? [Any] {
+                if let rows = UJingModels.showerRows(result) {
                     return rows.isEmpty ? "空列表" : "有门店"
                 }
                 return String(result.code)
             }
-            var report = summary + "｜洗浴" + label(stores)
+            var report = summary + "｜" + identity + "｜洗浴" + label(stores)
             if let stores, UJingAccount.retrySchool(stores, subject: subject) {
                 report += "｜学校重试" + label(school)
             }

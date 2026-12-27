@@ -289,7 +289,7 @@ struct ShowerView: View {
         status = .init()
         if let result = storesResult {
             if result.ok {
-                if result.object?["stores"] is [Any] {
+                if UJingModels.showerRows(result) != nil {
                     stores = UJingModels.showerStores(result)
                     if stores.stores.isEmpty { failures.append("澡堂：服务端未返回可用澡堂") }
                 } else {

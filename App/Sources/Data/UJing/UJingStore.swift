@@ -14,7 +14,7 @@ struct UJingAccount: Codable, Equatable {
 
     static func retrySchool(_ result: UJingAPI.UJingResult, subject: Int) -> Bool {
         guard subject != UJingAPI.defaultSubjectID else { return false }
-        if result.ok { return (result.object?["stores"] as? [Any])?.isEmpty == true }
+        if result.ok { return UJingModels.showerRows(result)?.isEmpty == true }
         return result.message.contains("E:001") && result.message.contains("请求参数验证失败")
     }
 
@@ -28,6 +28,15 @@ struct UJingAccount: Codable, Equatable {
                   value.utf8.count == 11 && value.utf8.allSatisfy { (48...57).contains($0) }
               }) else { return .unknown }
         return owner == mobile ? .match : .mismatch
+    }
+
+    func profileSummary(_ profile: UJingAPI.UJingResult?) -> String {
+        guard let profile, profile.ok, let data = profile.object else { return "资料不可用" }
+        let id = Self.positiveID(data["userId"])
+        let owner = id == nil || userID <= 0 ? "未知" : (id == Int(userID) ? "一致" : "不一致")
+        let subject = Self.positiveID(data["serviceSubjectId"])
+        let school = subject == nil ? "未知" : (subject == UJingAPI.defaultSubjectID ? "学校" : "其他")
+        return "资料账号" + owner + "｜资料主体" + school
     }
 
     static func schoolBalance(_ result: UJingAPI.UJingResult) -> UJingModels.Balance? {

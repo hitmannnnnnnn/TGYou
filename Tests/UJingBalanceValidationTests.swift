@@ -46,3 +46,17 @@ extension UJingBalanceValidationTests {
         XCTAssertNil(read())
     }
 }
+
+extension UJingBalanceValidationTests {
+    func testAlternateShowerRowsAndRedactedProfile() {
+        let result = UJingAPI.UJingResult(code: 0, message: "", data: [
+            "stores": [Any](), "storeList": [["storeId": 77, "storeName": "示例"] as [String: Any]]
+        ] as [String: Any])
+        XCTAssertEqual(UJingModels.showerStores(result).stores.first?.id, "77")
+        XCTAssertFalse(UJingAccount.retrySchool(result, subject: 123))
+        var account = UJingAccount()
+        account.userID = 42
+        let profile = UJingAPI.UJingResult(code: 0, message: "", data: ["userId": "42", "serviceSubjectId": "123"])
+        XCTAssertEqual(account.profileSummary(profile), "资料账号一致｜资料主体其他")
+    }
+}

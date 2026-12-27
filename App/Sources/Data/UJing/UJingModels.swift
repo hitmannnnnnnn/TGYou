@@ -136,19 +136,27 @@ enum UJingModels {
 
     // MARK: - 解析
 
+    static func showerRows(_ result: UJingAPI.UJingResult) -> [Any]? {
+        guard result.ok, let object = result.object else { return nil }
+        let lists = ["stores", "storeList", "list", "data"].compactMap { object[$0] as? [Any] }
+        return lists.first { !$0.isEmpty } ?? lists.first
+    }
+
     static func showerStores(_ result: UJingAPI.UJingResult) -> ShowerStoresPage {
         guard result.ok, let data = result.object else { return .empty }
-        let latest = (data["latestStoreId"] as? String) ?? ""
-        let raw = (data["stores"] as? [Any]) ?? []
+        let latest = string(data["latestStoreId"])
+        let raw = showerRows(result) ?? []
 
         var stores: [ShowerStore] = []
         stores.reserveCapacity(raw.count)
         for case let item as [String: Any] in raw {
-            guard let id = item["id"] as? String, !id.isEmpty else { continue }
+            let primary = string(item["id"])
+            let id = primary.isEmpty ? string(item["storeId"]) : primary
+            guard !id.isEmpty else { continue }
             stores.append(
                 ShowerStore(
                     id: id,
-                    name: (item["name"] as? String) ?? "",
+                    name: (item["name"] as? String) ?? (item["storeName"] as? String) ?? "",
                     businessStart: (item["businessStartTime"] as? String) ?? "",
                     businessEnd: (item["businessEndTime"] as? String) ?? "",
                     free: int(item["free"]),
