@@ -359,11 +359,12 @@ struct UJingView: View {
                 // 丢弃退出或重新登录前发起的余额响应，不能覆盖新会话。
                 guard store.account().token == token, account.token == token else { return }
                 message = nil
-                let value = result.flatMap { UJingAccount.schoolBalance($0) }
+                let identity = UJingAccount.walletIdentity(result, mobile: account.mobile)
+                let value = identity == .mismatch ? nil : result.flatMap { UJingAccount.schoolBalance($0) }
                 let subjectState = account.serviceSubjectID == subject ? "学校" : "其他"
                 let walletState = value == nil ? "未核验" : (value?.totalFen == 0 ? "零余额" : "有余额")
                 let code = result.map { String($0.code) } ?? "网络异常"
-                diagnostic = "U净 v1｜用户编号\(account.userID > 0 ? "有效" : "缺失")｜登录主体\(subjectState)｜钱包响应\(code)｜\(walletState)"
+                diagnostic = "U净 v2｜用户编号\(account.userID > 0 ? "有效" : "缺失")｜请求主体\(subjectState)｜钱包手机号\(identity.rawValue)｜钱包响应\(code)｜\(walletState)"
                 balance = value
                 store.updateAccount { current in
                     guard current.token == token else { return }
@@ -372,6 +373,8 @@ struct UJingView: View {
                 }
                 if value != nil {
                     if loginOnly { onAuthenticated?() }
+                } else if identity == .mismatch {
+                    balanceFailure = "钱包与登录手机号不匹配，已暂停充值。请退出 U 净后重新登录。"
                 } else if result?.ok == true {
                     balanceFailure = "无法核实天津工业大学钱包或金额，请在 U 净官方端核对。其他服务可单独查询。"
                 } else {
@@ -394,6 +397,10 @@ struct UJingView: View {
             if let stores, UJingAccount.retrySchool(stores, subject: subject) {
                 school = try? await UJingAPI.showerStores(token: snapshot.token, subjectID: UJingAPI.defaultSubjectID)
             }
+            let retried = stores.map { UJingAccount.retrySchool($0, subject: subject) } ?? false
+            let actualSubject = retried ? UJingAPI.defaultSubjectID : subject
+            let codeResponse = try? await UJingAPI.showerCodeGet(token: snapshot.token, subjectID: actualSubject)
+            let status = try? await UJingAPI.showerUserStatus(token: snapshot.token, subjectID: actualSubject)
             let water = try? await UJingAPI.waterOrderList(token: snapshot.token, limit: 1)
             guard account.token == snapshot.token, store.account().token == snapshot.token,
                   diagnostic == summary, !Task.isCancelled else { return }
@@ -409,6 +416,12 @@ struct UJingView: View {
             if let stores, UJingAccount.retrySchool(stores, subject: subject) {
                 report += "｜学校重试" + label(school)
             }
+            if let response = retried ? school : stores {
+                let ids = UJingModels.showerStores(response).stores.map { $0.serviceSubjectID }.filter { $0 > 0 }
+                report += ids.isEmpty ? "｜门店主体未知" : (ids.allSatisfy { $0 == actualSubject } ? "｜门店主体一致" : "｜门店主体有差异")
+            }
+            report += "｜洗浴状态" + label(status)
+            report += "｜用水码" + ShowerAction.readCode(codeResponse).diagnostic
             UIPasteboard.general.string = report + "｜饮水" + label(water)
             isError = false
             message = "已复制诊断，不含手机号、登录凭证、订单或具体金额。"

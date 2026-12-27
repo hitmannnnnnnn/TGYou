@@ -78,6 +78,48 @@ enum ShowerAction {
         ]
     }
 
+    enum CodeRead: Equatable {
+        case available(String)
+        case empty
+        case failed(String)
+
+        var diagnostic: String {
+            switch self {
+            case .available: return "已读取"
+            case .empty: return "未返回"
+            case .failed(let reason): return reason
+            }
+        }
+    }
+
+    static func readCode(_ result: UJingAPI.UJingResult?) -> CodeRead {
+        guard let result else { return .failed("请求失败") }
+        guard result.ok else {
+            return .failed(result.message.contains("E:001") ? "参数错误" : "接口错误")
+        }
+        guard let data = result.data else { return .failed("无数据") }
+        let raw: Any
+        if let object = data as? [String: Any] {
+            guard let field = object["code"] else { return .failed("缺少码字段") }
+            raw = field
+        } else {
+            raw = data
+        }
+        if raw is NSNull { return .empty }
+        let text: String
+        if let value = raw as? String {
+            text = value.trimmingCharacters(in: .whitespacesAndNewlines)
+            if text.isEmpty { return .empty }
+        } else if let number = raw as? NSNumber {
+            text = number.stringValue
+        } else { return .failed("格式异常") }
+        // 不猜测或补齐丢失的前导零。
+        guard text.utf8.count == 8, text.utf8.allSatisfy({ (48...57).contains($0) }) else {
+            return .failed("格式异常")
+        }
+        return .available(text)
+    }
+
     /// 能否激活：需要 8 位用水码 + 已选浴室
     static func canActivate(code8: String, storeID: String) -> Bool {
         !code8.isEmpty && !storeID.isEmpty

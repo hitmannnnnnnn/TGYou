@@ -18,6 +18,18 @@ struct UJingAccount: Codable, Equatable {
         return result.message.contains("E:001") && result.message.contains("请求参数验证失败")
     }
 
+    enum WalletIdentity: String {
+        case match = "一致", mismatch = "不一致", unknown = "无法核对"
+    }
+
+    static func walletIdentity(_ result: UJingAPI.UJingResult?, mobile: String) -> WalletIdentity {
+        guard let result, result.ok, let owner = result.object?["userMobile"] as? String,
+              [owner, mobile].allSatisfy({ value in
+                  value.utf8.count == 11 && value.utf8.allSatisfy { (48...57).contains($0) }
+              }) else { return .unknown }
+        return owner == mobile ? .match : .mismatch
+    }
+
     static func schoolBalance(_ result: UJingAPI.UJingResult) -> UJingModels.Balance? {
         guard UJingRecharge.Ticket(result) != nil, let balance = UJingModels.balance(result),
               balance.totalFen > 0 || balance.channelFen == 0 else { return nil }

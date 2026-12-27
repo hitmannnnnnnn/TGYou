@@ -12,6 +12,7 @@ struct ShowerView: View {
     @State private var status = UJingModels.ShowerStatus()
     @State private var selected: UJingModels.ShowerStore?
 
+    @State private var codeVerified = false
     @State private var code8 = ""
     @State private var codeInput = ""
     @State private var hours = 2
@@ -112,6 +113,8 @@ struct ShowerView: View {
         Section {
             if !code8.isEmpty {
                 LabeledContent("用水码", value: code8)
+            } else {
+                LabeledContent("用水码", value: loading ? "查询中" : "未读取到")
             }
             HStack {
                 TextField("6 位用水码", text: $codeInput)
@@ -121,7 +124,7 @@ struct ShowerView: View {
                     Task { await setCode() }
                 }
                 .buttonStyle(.borderless)
-                .disabled(busy || ShowerAction.validateCode(codeInput) == nil)
+                .disabled(!codeVerified || busy || ShowerAction.validateCode(codeInput) == nil)
             }
             Stepper(
                 "时长：\(hours) 小时",
@@ -177,6 +180,7 @@ struct ShowerView: View {
     // MARK: - 动作
 
     private func setCode() async {
+        guard codeVerified, !loading, !busy, store.account().token == account.token else { return }
         guard let code6 = ShowerAction.validateCode(codeInput) else {
             message = "用水码必须是 6 位数字"
             messageIsError = true
@@ -190,23 +194,12 @@ struct ShowerView: View {
         let api = LiveShowerAPI()
         do {
             let hasExisting = !code8.isEmpty
-            var result = try await api.setCode(
+            let result = try await api.setCode(
                 account.token, showerSubjectID, code6, update: hasExisting
             )
-            // 兜底：服务端对「有没有码」的判定和我们不一致时，换另一个动作再试一次
-            if !result.ok && !hasExisting {
-                result = try await api.setCode(
-                    account.token, showerSubjectID, code6, update: true
-                )
-            } else if !result.ok && hasExisting {
-                result = try await api.setCode(
-                    account.token, showerSubjectID, code6, update: false
-                )
-            }
             if result.ok {
-                code8 = (result.object?["code"] as? String) ?? ""
                 codeInput = ""
-                message = code8.isEmpty ? "用水码已保存" : "用水码已保存：\(code8)"
+                message = "用水码已保存，请核对查询结果"
             } else {
                 message = result.message.isEmpty ? "设置失败（\(result.code)）" : result.message
                 messageIsError = true
@@ -269,6 +262,8 @@ struct ShowerView: View {
     private func reload() async {
         guard account.loggedIn, !loading else { return }
         loading = true
+        code8 = ""
+        codeVerified = false
         failures = []
         let token = account.token
         async let balanceResponse = try? UJingAPI.balance(token: token)
@@ -319,9 +314,17 @@ struct ShowerView: View {
             failures.append("洗浴状态：请求失败")
         }
 
-        if let result = codeResult, result.ok,
-           let existing = result.object?["code"] as? String, !existing.isEmpty {
-            code8 = existing
+        code8 = ""
+        codeVerified = false
+        switch ShowerAction.readCode(codeResult) {
+        case .available(let value):
+            code8 = value
+            codeVerified = true
+        case .empty:
+            failures.append("平台未返回用水码，请先在 U 净官方端核对。")
+            codeVerified = true
+        case .failed(let reason):
+            failures.append("用水码：\(reason)，请重试，无需重设。")
         }
 
         if let prior = selected { selected = stores.stores.first { $0.id == prior.id } }
@@ -329,7 +332,8 @@ struct ShowerView: View {
             selected = stores.stores.first { $0.id == stores.latestStoreID }
         }
         account.balanceFen = -1
-        if let response = await balanceResponse, let balance = UJingAccount.schoolBalance(response),
+        if let response = await balanceResponse, UJingAccount.walletIdentity(response, mobile: account.mobile) != .mismatch,
+              let balance = UJingAccount.schoolBalance(response),
            store.account().token == token, account.token == token {
             account.balanceFen = balance.totalFen
             store.updateAccount { value in

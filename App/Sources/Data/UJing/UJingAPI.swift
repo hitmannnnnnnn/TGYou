@@ -168,6 +168,11 @@ enum UJingAPI {
         }
 
         var request = URLRequest(url: url)
+        // 账号相关查询不复用共享 URL 缓存中的旧响应。
+        if method == "GET", !token.isEmpty {
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+            request.setValue("no-cache, no-store", forHTTPHeaderField: "Cache-Control")
+        }
         request.httpMethod = method
         request.timeoutInterval = 20
         for (key, value) in headers(appCode: appCode, token: token, h5: h5) {

@@ -127,7 +127,8 @@ struct RechargeView: View {
     private func readTicket(_ token: String) async -> UJingRecharge.Ticket? {
         guard !token.isEmpty, let result = try? await UJingAPI.balance(
             token: token, subjectID: UJingAPI.defaultSubjectID
-        ), account.loggedIn, account.token == token, !Task.isCancelled else { return nil }
+        ), account.loggedIn, account.token == token, !Task.isCancelled,
+              UJingAccount.walletIdentity(result, mobile: account.mobile) != .mismatch else { return nil }
         return UJingRecharge.Ticket(result)
     }
 

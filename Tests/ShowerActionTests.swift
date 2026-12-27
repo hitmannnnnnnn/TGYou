@@ -87,3 +87,29 @@ final class ShowerActionTests: XCTestCase {
         XCTAssertEqual(ShowerAction.clampHours(5, min: 2, max: 4), 4)
     }
 }
+
+extension ShowerActionTests {
+    func testReadCodeVariants() {
+        func parse(_ data: Any?) -> ShowerAction.CodeRead {
+            ShowerAction.readCode(.init(code: 0, message: "", data: data))
+        }
+        XCTAssertEqual(parse(["code": " 00123456 "]), .available("00123456"))
+        XCTAssertEqual(parse(["code": 12345678]), .available("12345678"))
+        XCTAssertEqual(parse("00123456"), .available("00123456"))
+        XCTAssertEqual(parse(["code": NSNull()]), .empty)
+        XCTAssertEqual(parse(["code": 123456]), .failed("格式异常"))
+        XCTAssertEqual(parse(nil), .failed("无数据"))
+        XCTAssertEqual(parse(["other": 1]), .failed("缺少码字段"))
+        XCTAssertEqual(ShowerAction.readCode(.init(code: 1, message: "E:001", data: nil)), .failed("参数错误"))
+        XCTAssertEqual(parse("00123456").diagnostic, "已读取")
+    }
+
+    func testWalletOwner() {
+        func check(_ number: String) -> UJingAccount.WalletIdentity {
+            UJingAccount.walletIdentity(.init(code: 0, message: "", data: ["userMobile": number]), mobile: "00000000000")
+        }
+        XCTAssertEqual(check("00000000000"), .match)
+        XCTAssertEqual(check("00000000001"), .mismatch)
+        XCTAssertEqual(check("000****0000"), .unknown)
+    }
+}
