@@ -17,7 +17,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-7655C9" alt="MIT License"></a>
 </p>
 <p align="center">
-  <a href="#主要功能">主要功能</a>　·　<a href="#安装与使用">安装说明</a>　·　<a href="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml?query=branch%3Amain+is%3Asuccess"><strong>下载未签名 IPA</strong></a>　·　<a href="https://github.com/hitmannnnnnnn/TGYou/issues">反馈问题</a>
+  <a href="#主要功能">主要功能</a>　　<a href="#安装与使用">安装说明</a>　　<a href="https://github.com/hitmannnnnnnn/TGYou/actions/workflows/ipa.yml?query=branch%3Amain+is%3Asuccess"><strong>下载未签名 IPA</strong></a>　　<a href="https://github.com/hitmannnnnnnn/TGYou/issues">反馈问题</a>
 </p>
 
 ## 主要功能
@@ -81,13 +81,13 @@ TGYou 采用纯客户端架构，手机直接访问学校和第三方平台。�
 
 特别感谢以下项目及其作者对 TGYou 的支持。
 
-- **[SchedR](https://github.com/Alansmaolt/SchedR/)** · [@Alansmaolt](https://github.com/Alansmaolt)<br>
+- **[SchedR](https://github.com/Alansmaolt/SchedR/)**，作者 [@Alansmaolt](https://github.com/Alansmaolt)<br>
   TGYou 从 [SchedR Android](https://gitee.com/A3238267611/SchedR) 移植而来。感谢作者开源校园服务的实现，为 iOS 版打下基础。
-- **[XDYou](https://github.com/BenderBlog/traintime_pda)** · [@BenderBlog](https://github.com/BenderBlog)<br>
+- **[XDYou](https://github.com/BenderBlog/traintime_pda)**，作者 [@BenderBlog](https://github.com/BenderBlog)<br>
   感谢 XDYou 项目创始人对 TGYou 开发的帮助与支持。
 
 也感谢 [MaShangQu-APP](https://github.com/njpemo/MaShangQu-APP) 提供快递聚合实现参考（[原项目许可](App/Resources/express/LICENSE-MaShangQu.txt)），以及 [Python-Apple-support](https://github.com/beeware/Python-Apple-support) 提供 Apple 平台的 Python 运行时。
 
 ---
 
-**开发者入口**　[构建与测试](docs/BUILD.md) · [教室查询](docs/CLASSROOM-NETWORK.md) · [快递模块](docs/EXPRESS.md) · [MIT 许可证](LICENSE)
+**开发者入口**　[构建与测试](docs/BUILD.md)　　[教室查询](docs/CLASSROOM-NETWORK.md)　　[快递模块](docs/EXPRESS.md)　　[MIT 许可证](LICENSE)
