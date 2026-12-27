@@ -21,6 +21,7 @@ struct ShowerView: View {
     @State private var confirmActivate = false
 
     @State private var showerSubjectID = UJingAPI.defaultSubjectID
+    @State private var statusLoaded = false
     @State private var loading = false
     @State private var failures: [String] = []
 
@@ -42,7 +43,7 @@ struct ShowerView: View {
                 }
                 .listRowBackground(CampusRowBackground())
                 storeSection
-                codeSection
+                codeSection.disabled(loading || !statusLoaded)
                 failureSection
             }
         }
@@ -74,7 +75,7 @@ struct ShowerView: View {
         Section {
             LabeledContent(
                 "当前状态",
-                value: status.active ? "使用中 · 剩余 \(status.ttlText)" : "未激活"
+                value: loading ? "查询中" : !statusLoaded ? "未获取" : status.active ? "使用中 · 剩余 \(status.ttlText)" : "未激活"
             )
             if !status.storeName.isEmpty {
                 LabeledContent("正在使用", value: status.storeName)
@@ -136,7 +137,7 @@ struct ShowerView: View {
                     Text(busy ? "处理中…" : "激活洗浴").fontWeight(.semibold)
                 }
             }
-            .disabled(busy || !ShowerAction.canActivate(code8: code8, storeID: selected?.id ?? ""))
+            .disabled(busy || !failures.isEmpty || !ShowerAction.canActivate(code8: code8, storeID: selected?.id ?? ""))
 
             if status.active {
                 Button("取消激活", role: .destructive) {
@@ -271,20 +272,26 @@ struct ShowerView: View {
         failures = []
         let token = account.token
         async let balanceResponse = try? UJingAPI.balance(token: token)
-        var subject = account.serviceSubjectID
+        var subject = account.serviceSubjectID > 0 ? account.serviceSubjectID : UJingAPI.defaultSubjectID
 
         var storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
-        // 上游实测登录主体可能无澡堂；仅对明确空列表尝试已验证学校主体。
-        if let result = storesResult, result.ok,
-           let rows = result.object?["stores"] as? [Any], rows.isEmpty,
-           subject != UJingAPI.defaultSubjectID {
+        // 只重试只读门店查询，不对激活、取消等操作重放。
+        if let result = storesResult, UJingAccount.retrySchool(result, subject: subject) {
             subject = UJingAPI.defaultSubjectID
             storesResult = try? await UJingAPI.showerStores(token: token, subjectID: subject)
         }
-        showerSubjectID = subject
         let statusResult = try? await UJingAPI.showerUserStatus(token: token, subjectID: subject)
         let codeResult = try? await UJingAPI.showerCodeGet(token: token, subjectID: subject)
 
+        guard store.account().token == token, account.token == token else { loading = false; return }
+        if showerSubjectID != subject {
+            selected = nil
+            code8 = ""
+            codeInput = ""
+        }
+        showerSubjectID = subject
+        stores = .empty
+        status = .init()
         if let result = storesResult {
             if result.ok {
                 if result.object?["stores"] is [Any] {
@@ -300,8 +307,9 @@ struct ShowerView: View {
             failures.append("洗浴门店：请求失败")
         }
 
+        statusLoaded = statusResult?.ok == true && statusResult?.object?["status"] != nil
         if let result = statusResult {
-            if result.ok {
+            if statusLoaded {
                 status = UJingModels.showerStatus(result)
                 hours = min(max(hours, status.codeMinHours), max(status.codeMaxHours, status.codeMinHours))
             } else {
@@ -316,10 +324,12 @@ struct ShowerView: View {
             code8 = existing
         }
 
+        if let prior = selected { selected = stores.stores.first { $0.id == prior.id } }
         if selected == nil, !stores.latestStoreID.isEmpty {
             selected = stores.stores.first { $0.id == stores.latestStoreID }
         }
-        if let response = await balanceResponse, let balance = UJingModels.balance(response),
+        account.balanceFen = -1
+        if let response = await balanceResponse, let balance = UJingAccount.schoolBalance(response),
            store.account().token == token, account.token == token {
             account.balanceFen = balance.totalFen
             store.updateAccount { value in

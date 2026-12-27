@@ -329,7 +329,7 @@ enum UJingModels {
         }
         guard let recharge = amount(data["rechargeBalance"]),
               let gift = amount(data["giftBalance"]),
-              let channel = amount(data["channelBalance"]) else { return nil }
+              let channel = amount(data["channelBalance"]), recharge <= Int64.max - gift else { return nil }
         var balance = Balance()
         balance.rechargeFen = recharge
         balance.giftFen = gift

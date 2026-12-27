@@ -14,3 +14,35 @@ final class UJingBalanceValidationTests: XCTestCase {
         XCTAssertEqual(UJingModels.balance(result)?.totalFen, 0)
     }
 }
+extension UJingBalanceValidationTests {
+    func testSubjectIDs() {
+        XCTAssertEqual(UJingAccount.positiveID(" 123 "), 123)
+        XCTAssertEqual(UJingAccount.positiveID(123), 123)
+        for bad: Any in [0, -1, true, "0", "null", NSNull()] as [Any] {
+            XCTAssertNil(UJingAccount.positiveID(bad))
+        }
+    }
+
+    func testSchoolRetryIsBounded() {
+        let failure = UJingAPI.UJingResult(code: 1, message: "E:001-请求参数验证失败", data: nil)
+        XCTAssertTrue(UJingAccount.retrySchool(failure, subject: 123))
+        XCTAssertFalse(UJingAccount.retrySchool(failure, subject: UJingAPI.defaultSubjectID))
+        XCTAssertFalse(UJingAccount.retrySchool(.init(code: 401, message: "登录失效", data: nil), subject: 123))
+        XCTAssertTrue(UJingAccount.retrySchool(.init(code: 0, message: "", data: ["stores": [Any]()]), subject: 123))
+    }
+
+    func testSchoolWallet() {
+        var data: [String: Any] = ["serviceSubjectId": UJingAPI.defaultSubjectID,
+            "serviceSubjectName": "天津工业大学", "rechargeBalance": 0, "giftBalance": 0, "channelBalance": 0]
+        func read() -> Int64? {
+            UJingAccount.schoolBalance(.init(code: 0, message: "", data: data))?.totalFen
+        }
+        XCTAssertEqual(read(), 0)
+        data["channelBalance"] = 100
+        XCTAssertNil(read())
+        data["rechargeBalance"] = 100
+        XCTAssertEqual(read(), 100)
+        data["serviceSubjectId"] = 123
+        XCTAssertNil(read())
+    }
+}

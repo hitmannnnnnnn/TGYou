@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 /// U净：登录、余额与洗澡/喝水/洗衣入口。
 ///
@@ -51,11 +52,13 @@ struct UJingView: View {
 
     @State private var balance: UJingModels.Balance?
     @State private var balanceFailure: String?
+    @State private var diagnosing = false
+    @State private var diagnostic = ""
     @State private var loadingData = false
 
     var body: some View {
         List {
-            if account.loggedIn && loginOnly {
+            if account.loggedIn && loginOnly && balanceFailure == nil {
                 ProgressView()
             } else if account.loggedIn {
                 accountSection
@@ -65,6 +68,12 @@ struct UJingView: View {
                         Label("刷新余额", systemImage: "arrow.clockwise")
                     }
                     .disabled(loadingData)
+                    if !diagnostic.isEmpty {
+                        Button(diagnosing ? "正在检查…" : "检查服务并复制脱敏诊断") {
+                            copyDiagnosis()
+                        }
+                        .disabled(diagnosing || loadingData)
+                    }
                     Button(role: .destructive) {
                         store.logout()
                         account = store.account()
@@ -115,7 +124,7 @@ struct UJingView: View {
             if mobile.isEmpty { mobile = account.mobile }
             if account.loggedIn {
                 reloadBalance()
-                if loginOnly { onAuthenticated?() }
+
             }
         }
     }
@@ -214,29 +223,30 @@ struct UJingView: View {
                     message = result.message.isEmpty ? "登录失败（code \(result.code)）" : result.message
                     return
                 }
-                let token = (payload["token"] as? String) ?? ""
+                let token = (payload["token"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
                 guard !token.isEmpty else {
                     isError = true
                     message = "服务端没有返回 token"
                     return
                 }
                 store.updateAccount { account in
+                    account = UJingAccount()
                     account.token = token
                     account.mobile = number
                     account.nick = (payload["nickName"] as? String) ?? ""
                     account.college = (payload["college"] as? String) ?? ""
-                    account.userID = (payload["userId"] as? NSNumber)?.int64Value ?? 0
+                    account.userID = Int64(UJingAccount.positiveID(payload["userId"]) ?? 0)
                     account.serviceSubjectID =
-                        (payload["serviceSubjectId"] as? NSNumber)?.intValue
+                        UJingAccount.positiveID(payload["serviceSubjectId"])
                         ?? UJingAPI.defaultSubjectID
                     account.loginAt = Int64(Date().timeIntervalSince1970 * 1000)
                 }
                 clearData()
                 account = store.account()
-                onAuthenticated?()
+
                 captcha = ""
                 isError = false
-                message = "登录成功"
+                message = "正在核验学校钱包…"
                 reloadBalance()
             } catch {
                 working = false
@@ -272,6 +282,7 @@ struct UJingView: View {
                 }
                 .buttonStyle(.plain)
                 .fixedSize()
+                .disabled(loadingData || balance == nil)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.vertical, 8)
@@ -335,6 +346,8 @@ struct UJingView: View {
     private func reloadBalance() {
         guard !loadingData, account.loggedIn else { return }
         loadingData = true
+        balance = nil
+        diagnostic = ""
         balanceFailure = nil
         let token = account.token
         // 余额属于学校服务主体，登录主体可能是其他业务主体。
@@ -345,33 +358,65 @@ struct UJingView: View {
             await MainActor.run {
                 // 丢弃退出或重新登录前发起的余额响应，不能覆盖新会话。
                 guard store.account().token == token, account.token == token else { return }
-                if let result {
-                    if result.ok {
-                        if let value = UJingModels.balance(result) {
-                            balance = value
-                            store.updateAccount { account in
-                                account.balanceFen = value.totalFen
-                                account.balanceAt = Int64(Date().timeIntervalSince1970 * 1000)
-                            }
-                        } else {
-                            balanceFailure = "余额：返回内容解析失败"
-                        }
-                    } else {
-                        let detail = result.message.isEmpty ? "code \(result.code)" : result.message
-                        balanceFailure = "余额：\(detail)"
-                        // 余额都读不到通常是登录过期：直接说清楚，别让用户对着空白猜
-                        isError = true
-                        message = "余额读取失败（\(detail)），登录可能已过期：退出登录后重新登录。"
-                    }
+                message = nil
+                let value = result.flatMap { UJingAccount.schoolBalance($0) }
+                let subjectState = account.serviceSubjectID == subject ? "学校" : "其他"
+                let walletState = value == nil ? "未核验" : (value?.totalFen == 0 ? "零余额" : "有余额")
+                let code = result.map { String($0.code) } ?? "网络异常"
+                diagnostic = "U净 v1｜用户编号\(account.userID > 0 ? "有效" : "缺失")｜登录主体\(subjectState)｜钱包响应\(code)｜\(walletState)"
+                balance = value
+                store.updateAccount { current in
+                    guard current.token == token else { return }
+                    current.balanceFen = value?.totalFen ?? -1
+                    current.balanceAt = value == nil ? 0 : Int64(Date().timeIntervalSince1970 * 1000)
+                }
+                if value != nil {
+                    if loginOnly { onAuthenticated?() }
+                } else if result?.ok == true {
+                    balanceFailure = "无法核实天津工业大学钱包或金额，请在 U 净官方端核对。其他服务可单独查询。"
                 } else {
-                    balanceFailure = "余额：请求失败"
+                    balanceFailure = "学校钱包查询失败（\(code)），请刷新重试。"
                 }
                 loadingData = false
             }
         }
     }
 
+    private func copyDiagnosis() {
+        let snapshot = account
+        let summary = diagnostic
+        diagnosing = true
+        Task {
+            defer { diagnosing = false }
+            let subject = snapshot.serviceSubjectID > 0 ? snapshot.serviceSubjectID : UJingAPI.defaultSubjectID
+            let stores = try? await UJingAPI.showerStores(token: snapshot.token, subjectID: subject)
+            var school: UJingAPI.UJingResult?
+            if let stores, UJingAccount.retrySchool(stores, subject: subject) {
+                school = try? await UJingAPI.showerStores(token: snapshot.token, subjectID: UJingAPI.defaultSubjectID)
+            }
+            let water = try? await UJingAPI.waterOrderList(token: snapshot.token, limit: 1)
+            guard account.token == snapshot.token, store.account().token == snapshot.token,
+                  diagnostic == summary, !Task.isCancelled else { return }
+            func label(_ result: UJingAPI.UJingResult?) -> String {
+                guard let result else { return "无响应" }
+                if result.message.contains("E:001") { return "E:001" }
+                if result.ok, let rows = result.object?["stores"] as? [Any] {
+                    return rows.isEmpty ? "空列表" : "有门店"
+                }
+                return String(result.code)
+            }
+            var report = summary + "｜洗浴" + label(stores)
+            if let stores, UJingAccount.retrySchool(stores, subject: subject) {
+                report += "｜学校重试" + label(school)
+            }
+            UIPasteboard.general.string = report + "｜饮水" + label(water)
+            isError = false
+            message = "已复制诊断，不含手机号、登录凭证、订单或具体金额。"
+        }
+    }
+
     private func clearData() {
+        diagnostic = ""
         loadingData = false
         balance = nil
         balanceFailure = nil

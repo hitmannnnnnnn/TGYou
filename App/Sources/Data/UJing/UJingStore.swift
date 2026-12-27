@@ -5,6 +5,25 @@ import Foundation
 /// 单独存一份，与教务、学习通的凭据互不干扰：U净 是消费类账号，
 /// 与学号体系无关，混在一起会在退出登录时误清。
 struct UJingAccount: Codable, Equatable {
+    static func positiveID(_ value: Any?) -> Int? {
+        if let n = value as? NSNumber, CFGetTypeID(n) == CFBooleanGetTypeID() { return nil }
+        let text = (value as? String) ?? (value as? NSNumber)?.stringValue
+        guard let text, let id = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)), id > 0 else { return nil }
+        return id
+    }
+
+    static func retrySchool(_ result: UJingAPI.UJingResult, subject: Int) -> Bool {
+        guard subject != UJingAPI.defaultSubjectID else { return false }
+        if result.ok { return (result.object?["stores"] as? [Any])?.isEmpty == true }
+        return result.message.contains("E:001") && result.message.contains("请求参数验证失败")
+    }
+
+    static func schoolBalance(_ result: UJingAPI.UJingResult) -> UJingModels.Balance? {
+        guard UJingRecharge.Ticket(result) != nil, let balance = UJingModels.balance(result),
+              balance.totalFen > 0 || balance.channelFen == 0 else { return nil }
+        return balance
+    }
+
     var token: String = ""
     var mobile: String = ""
     var nick: String = ""

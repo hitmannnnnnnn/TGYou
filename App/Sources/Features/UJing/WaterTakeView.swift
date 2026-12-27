@@ -249,9 +249,10 @@ final class WaterTakeState: ObservableObject {
     }
 
     private func refreshBalance() async {
-        guard let account, account.loggedIn,
-              let response = try? await UJingAPI.balance(token: account.token),
-              let balance = UJingModels.balance(response), store.account().token == account.token else { return }
+        guard let account, account.loggedIn else { return }
+        self.account?.balanceFen = -1
+        guard let response = try? await UJingAPI.balance(token: account.token),
+              let balance = UJingAccount.schoolBalance(response), store.account().token == account.token else { return }
         self.account?.balanceFen = balance.totalFen
         store.updateAccount { value in
             guard value.token == account.token else { return }
