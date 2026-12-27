@@ -101,7 +101,6 @@ extension ShowerActionTests {
         XCTAssertEqual(parse(nil), .failed("无数据"))
         XCTAssertEqual(parse(["other": 1]), .failed("缺少码字段"))
         XCTAssertEqual(ShowerAction.readCode(.init(code: 1, message: "E:001", data: nil)), .failed("参数错误"))
-        XCTAssertEqual(parse("00123456").diagnostic, "已读取")
     }
 
     func testWalletOwner() {

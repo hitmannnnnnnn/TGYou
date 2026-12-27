@@ -30,13 +30,12 @@ struct UJingAccount: Codable, Equatable {
         return owner == mobile ? .match : .mismatch
     }
 
-    func profileSummary(_ profile: UJingAPI.UJingResult?) -> String {
-        guard let profile, profile.ok, let data = profile.object else { return "资料不可用" }
-        let id = Self.positiveID(data["userId"])
-        let owner = id == nil || userID <= 0 ? "未知" : (id == Int(userID) ? "一致" : "不一致")
-        let subject = Self.positiveID(data["serviceSubjectId"])
-        let school = subject == nil ? "未知" : (subject == UJingAPI.defaultSubjectID ? "学校" : "其他")
-        return "资料账号" + owner + "｜资料主体" + school
+    var maskedMobile: String {
+        let number = mobile.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard number.utf8.count == 11, number.utf8.allSatisfy({ (48...57).contains($0) }) else {
+            return "手机号未获取"
+        }
+        return String(number.prefix(3)) + "****" + String(number.suffix(4))
     }
 
     static func schoolBalance(_ result: UJingAPI.UJingResult) -> UJingModels.Balance? {

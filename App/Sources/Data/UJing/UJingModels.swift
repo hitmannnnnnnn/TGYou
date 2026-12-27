@@ -196,15 +196,31 @@ enum UJingModels {
     }
 
     /// 订单列表的 `data` 是**顶层数组**，不是对象。
+    /// 只使用服务端明确给出的设备码，禁止用订单号或门店名替代。
+    static func dispenserCode(_ data: [String: Any]) -> String? {
+        for key in ["cd", "deviceCode", "deviceId"] {
+            let raw = data[key]
+            if let number = raw as? NSNumber, CFGetTypeID(number) == CFBooleanGetTypeID() { continue }
+            let code = string(raw)
+            guard !code.isEmpty, code.count <= 128,
+                  !["null", "undefined"].contains(code.lowercased()),
+                  code.contains(where: { $0 != "0" }),
+                  code.allSatisfy({ $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "-" || $0 == "_") })
+            else { continue }
+            return code
+        }
+        return nil
+    }
+
     static func waterOrders(_ result: UJingAPI.UJingResult) -> [WaterOrder] {
         guard result.ok, let list = result.array else { return [] }
         var orders: [WaterOrder] = []
         orders.reserveCapacity(list.count)
         for case let item as [String: Any] in list {
-            guard let id = (item["id"] as? NSNumber)?.int64Value else { continue }
+            guard let id = UJingAccount.positiveID(item["id"]) else { continue }
             orders.append(
                 WaterOrder(
-                    id: id,
+                    id: Int64(id),
                     storeName: (item["storeName"] as? String) ?? "",
                     payPrice: (item["payPrice"] as? NSNumber)?.doubleValue ?? 0,
                     payMode: int(item["payMode"]),
@@ -213,7 +229,7 @@ enum UJingModels {
                     createAt: (item["createAt"] as? String) ?? "",
                     paidAt: (item["paidAt"] as? String) ?? "",
                     payFlag: int(item["payFlag"]),
-                    deviceCode: string(item["deviceId"])
+                    deviceCode: dispenserCode(item) ?? ""
                 )
             )
         }

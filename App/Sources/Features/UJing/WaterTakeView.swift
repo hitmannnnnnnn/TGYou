@@ -91,19 +91,48 @@ struct WaterTakeView: View {
 
 private struct WaterHistoryView: View {
     @ObservedObject var state: WaterTakeState
+    @State private var adding: Int64?
+    @State private var feedback: String?
     var body: some View {
         List {
             if !state.historyError.isEmpty { Text(state.historyError).foregroundStyle(.red) }
             else if state.orders.isEmpty { Text("暂无饮水订单").foregroundStyle(.secondary) }
             ForEach(state.orders) { order in
-                LabeledContent {
-                    Text(order.priceText).monospacedDigit()
-                } label: {
-                    Text(order.storeName)
+                let saved = state.devices.contains { $0.id == order.deviceCode }
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(order.storeName.isEmpty ? "饮水机" : order.storeName).font(.headline)
+                        Spacer()
+                        Text(order.priceText).monospacedDigit().fixedSize()
+                    }
                     Text("\(order.createAtText) · \(order.payModeName)")
+                        .font(.subheadline).foregroundStyle(.secondary)
+                    Button {
+                        adding = order.id
+                        Task {
+                            defer { adding = nil }
+                            feedback = await state.saveFromOrder(order)
+                        }
+                    } label: {
+                        if adding == order.id {
+                            ProgressView("正在查询设备…")
+                        } else {
+                            Label(saved ? "已添加常用" : "添加常用饮水机",
+                                  systemImage: saved ? "checkmark.circle.fill" : "plus.circle")
+                        }
+                    }
+                    .font(.subheadline.weight(.medium))
+                    .buttonStyle(.borderless)
+                    .disabled(saved || adding != nil || state.busy)
                 }
+                .padding(.vertical, 4)
             }
         }.campusPage().navigationTitle("饮水订单").refreshable { await state.refreshOrders() }
+        .alert("常用饮水机", isPresented: Binding(
+            get: { feedback != nil }, set: { if !$0 { feedback = nil } }
+        )) {
+            Button("好", role: .cancel) {}
+        } message: { Text(feedback ?? "") }
     }
 }
 
@@ -155,6 +184,37 @@ final class WaterTakeState: ObservableObject {
             statusText = "常用饮水机保存失败"
         }
     }
+    func saveFromOrder(_ order: UJingModels.WaterOrder) async -> String {
+        guard !busy, let account, account.loggedIn, let file = deviceFile,
+              store.account().token == account.token else { return "请确认当前登录账号后重试。" }
+        var code = order.deviceCode
+        var name = order.storeName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if code.isEmpty {
+            guard let result = try? await UJingAPI.waterOrderDetail(token: account.token, orderID: String(order.id)),
+                  result.ok, let data = result.object else { return "订单详情读取失败，请稍后重试。" }
+            guard let found = UJingModels.dispenserCode(data) else {
+                return "该订单未提供设备码，请到饮水机旁扫码添加。"
+            }
+            code = found
+            if name.isEmpty { name = (data["storeName"] as? String) ?? "" }
+        }
+        guard !Task.isCancelled, !busy, self.account?.token == account.token,
+              store.account().token == account.token, deviceFile == file,
+              let index = orders.firstIndex(where: { $0.id == order.id }) else {
+            return "账号或订单已变更，请刷新后重试。"
+        }
+        if devices.contains(where: { $0.id == code }) {
+            orders[index].deviceCode = code
+            return "这台饮水机已在常用列表中。"
+        }
+        if name.isEmpty { name = "饮水机（尾号 " + String(code.suffix(4)) + "）" }
+        let updated = [SavedDispenser(id: code, name: name)] + devices
+        guard JsonFileStore.write(updated, to: file) else { return "保存失败，请稍后重试。" }
+        devices = updated
+        orders[index].deviceCode = code
+        return "已添加「" + name + "」，可在取水页的常用饮水机中选择。"
+    }
+
     func select(_ item: SavedDispenser) {
         guard !busy else { return }
         cachedSession = nil
@@ -235,6 +295,7 @@ final class WaterTakeState: ObservableObject {
         guard let account, account.loggedIn else { return }
         do {
             let result = try await UJingAPI.waterOrderList(token: account.token)
+            guard self.account?.token == account.token, store.account().token == account.token else { return }
             let parsed = UJingModels.waterOrders(result)
             guard result.ok, parsed.count == result.array?.count else {
                 historyError = "饮水订单读取失败（\(result.code)）\(result.message)"

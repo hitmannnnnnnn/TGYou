@@ -83,13 +83,6 @@ enum ShowerAction {
         case empty
         case failed(String)
 
-        var diagnostic: String {
-            switch self {
-            case .available: return "已读取"
-            case .empty: return "未返回"
-            case .failed(let reason): return reason
-            }
-        }
     }
 
     static func readCode(_ result: UJingAPI.UJingResult?) -> CodeRead {

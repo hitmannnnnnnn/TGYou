@@ -48,15 +48,21 @@ extension UJingBalanceValidationTests {
 }
 
 extension UJingBalanceValidationTests {
-    func testAlternateShowerRowsAndRedactedProfile() {
+    func testAlternateShowerRows() {
         let result = UJingAPI.UJingResult(code: 0, message: "", data: [
             "stores": [Any](), "storeList": [["storeId": 77, "storeName": "示例"] as [String: Any]]
         ] as [String: Any])
         XCTAssertEqual(UJingModels.showerStores(result).stores.first?.id, "77")
         XCTAssertFalse(UJingAccount.retrySchool(result, subject: 123))
+    }
+
+    func testMaskedMobile() {
         var account = UJingAccount()
-        account.userID = 42
-        let profile = UJingAPI.UJingResult(code: 0, message: "", data: ["userId": "42", "serviceSubjectId": "123"])
-        XCTAssertEqual(account.profileSummary(profile), "资料账号一致｜资料主体其他")
+        account.mobile = " 00012345678 "
+        XCTAssertEqual(account.maskedMobile, "000****5678")
+        for raw in ["", "1234", "0123456789x"] {
+            account.mobile = raw
+            XCTAssertEqual(account.maskedMobile, "手机号未获取")
+        }
     }
 }

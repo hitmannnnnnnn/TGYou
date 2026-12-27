@@ -79,3 +79,16 @@ final class UJingProgressTests: XCTestCase {
         XCTAssertEqual(WasherOrder.Device(orderEnabled: true).availability, "可下单")
     }
 }
+
+extension UJingProgressTests {
+    func testOrderDispenserIdentifiers() {
+        XCTAssertEqual(UJingModels.dispenserCode(["cd": " DEV-3 ", "deviceId": 27]), "DEV-3")
+        XCTAssertEqual(UJingModels.dispenserCode(["deviceCode": "A_7"]), "A_7")
+        XCTAssertEqual(UJingModels.dispenserCode(["deviceId": 42]), "42")
+        XCTAssertNil(UJingModels.dispenserCode(["id": 42, "storeName": "示例"]))
+        XCTAssertNil(UJingModels.dispenserCode(["deviceId": true, "cd": "0000"]))
+        XCTAssertNil(UJingModels.dispenserCode(["deviceId": "A&B"]))
+        let rows = UJingModels.waterOrders(response([["id": "12", "cd": "demo-1"], ["id": "13"]]))
+        XCTAssertEqual(rows.map { $0.deviceCode }, ["demo-1", ""])
+    }
+}
