@@ -20,7 +20,7 @@ permissions:
 concurrency: tgyou-adhoc
 jobs:
   adhoc:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' || (github.ref == 'refs/heads/fix/classroom-auto-refresh' && github.run_number == 68 && github.run_attempt == 1 && github.actor == 'hitmannnnnnnn')
     runs-on: ${{ inputs.runner }}
     timeout-minutes: 55
     env:
