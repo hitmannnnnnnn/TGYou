@@ -45,6 +45,10 @@ struct FreeClassroomView: View {
     @State private var clock = Date()
     @State private var fetchedAt: Date?
     @State private var cacheRefreshRevision = 0
+    @State private var displayedKey = ""
+    @State private var retryID: UUID?
+    @State private var retryNextQuery = false
+    @State private var failedRefreshAt: Date?
     @State private var forceNextQuery = false
 
     @State private var day: DayChoice = .today
@@ -82,14 +86,27 @@ struct FreeClassroomView: View {
         .navigationBarTitleDisplayMode(.inline)
         // 近三天复用校区快照，其他日期按楼栋查询。
         .task(id: reloadKey) { await load() }
+        .task(id: retryID) {
+            guard let pending = retryID else { return }
+            let identity = reloadKey
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            guard pending == requestID, identity == reloadKey, scenePhase == .active else { return }
+            retryID = nil
+            retryNextQuery = true
+            cacheRefreshRevision += 1
+        }
         .onReceive(Timer.publish(every: 30, on: .main, in: .common).autoconnect()) {
-            clock = $0
-            if let fetchedAt, !loading, $0.timeIntervalSince(fetchedAt) >= ClassroomQueryCache.lifetime {
-                cacheRefreshRevision += 1
-            }
+            if scenePhase == .active { refreshIfNeeded(at: $0) }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .active { clock = Date() }
+            if phase == .active {
+                refreshIfNeeded(at: Date())
+                if retryID == requestID && !loading {
+                    retryID = nil
+                    retryNextQuery = true
+                    cacheRefreshRevision += 1
+                }
+            }
         }
         .onChange(of: campusValue) { _, _ in
             buildingValue = FreeClassroom.selectedBuilding(in: savedBuildings, campus: campusValue, current: "")
@@ -276,7 +293,7 @@ struct FreeClassroomView: View {
             Section {
                 HStack(spacing: 8) {
                     ProgressView()
-                    Text(slow ? "教务系统响应缓慢 请稍等" : "正在查询…")
+                    Text(slow ? "教务系统响应较慢，请稍候" : (fetchedAt == nil ? "正在查询…" : "正在刷新，以下为上次结果"))
                         .foregroundStyle(.secondary)
                 }
                 .task(id: requestID) {
@@ -303,7 +320,12 @@ struct FreeClassroomView: View {
             Section {
                 Text(message)
                     .font(.callout)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(.orange)
+                Button(retryID == nil ? "重新查询" : "立即重试") {
+                    retryID = nil
+                    forceNextQuery = true
+                    cacheRefreshRevision += 1
+                }
             }
             .listRowBackground(CampusRowBackground())
         } else if page.querySucceeded && !missingPeriods.isEmpty {
@@ -341,7 +363,7 @@ struct FreeClassroomView: View {
 
     @ViewBuilder
     private var resultSection: some View {
-        if !loading && !page.sections.isEmpty {
+        if displayedKey == selectionKey && !page.sections.isEmpty {
             if isSportsCategory {
                 ForEach(sportsSections) { section in
                     Section(section.title) {
@@ -472,8 +494,17 @@ struct FreeClassroomView: View {
         return campusValue + "|"
     }
 
-    private var reloadKey: String {
-        "\(day.rawValue)|\(effectiveDateText)|\(queryBuilding)|\(dayEnded)|\(customWeek)|\(queryTerm.xnm)|\(queryTerm.term)|\(model.sessionRevision)|\(page.needsLogin)|\(cacheRefreshRevision)"
+    private func refreshIfNeeded(at now: Date) {
+        clock = now
+        guard !loading, !dayEnded, !page.needsLogin, retryID == nil, let fetchedAt,
+              ClassroomQueryCache.refreshDue(since: failedRefreshAt ?? fetchedAt, now: now) else { return }
+        cacheRefreshRevision += 1
+    }
+
+    private var reloadKey: String { "\(selectionKey)|\(cacheRefreshRevision)" }
+
+    private var selectionKey: String {
+        "\(day.rawValue)|\(effectiveDateText)|\(queryBuilding)|\(dayEnded)|\(customWeek)|\(queryTerm.xnm)|\(queryTerm.term)|\(model.sessionRevision)|\(page.needsLogin)|\(model.settings.account)|\(model.settings.baseUrl)"
     }
 
     private var effectiveDate: Date {
@@ -526,7 +557,24 @@ struct FreeClassroomView: View {
         return formatter
     }()
 
+    private func showFailure(_ detail: String, alreadyRetried: Bool) {
+        if ClassroomQueryCache.shouldRetry(.init(note: detail), alreadyRetried: alreadyRetried) {
+            retryID = requestID
+            message = "连接暂时中断，2 秒后自动重试"
+        } else {
+            message = detail.isEmpty ? "查询失败，请重试" : detail
+        }
+        if fetchedAt != nil {
+            failedRefreshAt = Date()
+            message += "。下方为上次查询结果"
+        }
+    }
+
     private func load(forceRefresh: Bool = false) async {
+        guard !Task.isCancelled else { return }
+        let isRetry = retryNextQuery && !forceRefresh && displayedKey == selectionKey
+        retryNextQuery = false
+        retryID = nil
         let id = UUID()
         requestID = id
         slow = false
@@ -537,6 +585,14 @@ struct FreeClassroomView: View {
         if !buildingOptions.contains(where: { $0.value == buildingValue }) || (usesCustomSearch && isSportsCategory) {
             buildingValue = FreeClassroom.selectedBuilding(in: buildingOptions.filter { !$0.value.contains("~") },
                                                            campus: campusValue, current: "")
+        }
+        if displayedKey != selectionKey {
+            failedRefreshAt = nil
+            displayedKey = selectionKey
+            page = FreeClassroom.Page()
+            fetchedAt = nil
+            rowsByBuilding = [:]
+            availablePeriods = []
         }
         if dayEnded {
             fetchedAt = nil
@@ -556,7 +612,7 @@ struct FreeClassroomView: View {
         let cacheKey = ClassroomQueryCache.Key(school: model.settings.baseUrl,
             account: model.settings.account, campus: building, date: target,
             period: period, week: custom ? week : 0, page: requestedPage, term: term)
-        let force = forceRefresh || forceNextQuery
+        let force = forceRefresh || forceNextQuery || isRetry
         forceNextQuery = false
         do {
             let prepared: ClassroomQueryCache.PreparedSnapshot
@@ -567,7 +623,7 @@ struct FreeClassroomView: View {
                 guard requestID == id, !Task.isCancelled else { return }
                 loading = true
                 // 只对真正需要联网的连续变更消抖。
-                if custom && !force { try await Task.sleep(for: .milliseconds(200)) }
+                if !force { try await Task.sleep(for: .milliseconds(180)) }
                 guard requestID == id else { return }
                 prepared = try await ClassroomQueryCache.shared.fetchPrepared(key: cacheKey, force: force) {
                     try Task.checkCancellation()
@@ -578,6 +634,11 @@ struct FreeClassroomView: View {
                 }
             }
             guard requestID == id, !Task.isCancelled, requestIdentity == reloadKey else { return }
+            if !prepared.page.querySucceeded && !prepared.page.needsLogin {
+                showFailure(prepared.page.note, alreadyRetried: isRetry)
+                return
+            }
+            failedRefreshAt = nil
             fetchedAt = prepared.page.querySucceeded && !prepared.page.sections.isEmpty ? prepared.fetchedAt : nil
             let options = prepared.buildings.filter { !custom || !$0.value.contains("|~") }
             if !options.isEmpty { savedBuildings = options }
@@ -590,21 +651,15 @@ struct FreeClassroomView: View {
             return
         } catch let error as FreeClassroomError {
             guard requestID == id, !Task.isCancelled, requestIdentity == reloadKey else { return }
-            let needsLogin: Bool
-            if case .needsLogin = error {
-                needsLogin = true
-            } else {
-                needsLogin = false
+            guard case .needsLogin = error else {
+                showFailure(error.localizedDescription, alreadyRetried: isRetry)
+                return
             }
             fetchedAt = nil
-            page = FreeClassroom.Page(note: error.errorDescription ?? "查询失败", needsLogin: needsLogin)
-            message = needsLogin ? "" : page.note
+            page = FreeClassroom.Page(note: error.errorDescription ?? "查询失败", needsLogin: true)
         } catch {
             guard requestID == id, !Task.isCancelled, requestIdentity == reloadKey else { return }
-            fetchedAt = nil
-            page = FreeClassroom.Page()
-            message = error.localizedDescription
+            showFailure(error.localizedDescription, alreadyRetried: isRetry)
         }
-        loading = false
     }
 }

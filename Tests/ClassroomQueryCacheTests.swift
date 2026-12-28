@@ -15,6 +15,35 @@ final class ClassroomQueryCacheTests: XCTestCase {
         .init(school: "https://example.edu", account: account, campus: campus,
               date: date, period: 0, week: 0, page: 1)
     }
+    func testAutomaticRefreshAndRetryBounds() {
+        let start = Date()
+        XCTAssertFalse(ClassroomQueryCache.refreshDue(since: start, now: start.addingTimeInterval(3599)))
+        XCTAssertTrue(ClassroomQueryCache.refreshDue(since: start, now: start.addingTimeInterval(3600)))
+        XCTAssertTrue(ClassroomQueryCache.refreshDue(since: start, now: start.addingTimeInterval(-1)))
+        let timeout = FreeClassroom.Page(note: ClassroomQueryGate.Timeout().localizedDescription)
+        XCTAssertTrue(ClassroomQueryCache.shouldRetry(timeout, alreadyRetried: false))
+        XCTAssertFalse(ClassroomQueryCache.shouldRetry(timeout, alreadyRetried: true))
+        XCTAssertFalse(ClassroomQueryCache.shouldRetry(.init(note: "登录超时", needsLogin: true), alreadyRetried: false))
+        XCTAssertFalse(ClassroomQueryCache.shouldRetry(.init(note: "校区不匹配"), alreadyRetried: false))
+    }
+
+    func testFailedRefreshKeepsOriginalSnapshotWithoutExtendingLifetime() async throws {
+        let directory = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let cache = ClassroomQueryCache(directory: directory)
+        let counter = Counter()
+        let start = Date()
+        _ = try await cache.fetch(key: key(), now: start) { await counter.load() }
+        let failure = try await cache.fetch(key: key(), force: true, now: start.addingTimeInterval(20)) {
+            FreeClassroom.Page(note: "合成超时")
+        }
+        XCTAssertFalse(failure.page.querySucceeded)
+        let hit = await cache.cachedPrepared(key: key(), now: start.addingTimeInterval(30))
+        XCTAssertEqual(hit?.fetchedAt, start)
+        let expired = await cache.cachedPrepared(key: key(), now: start.addingTimeInterval(3600))
+        XCTAssertNil(expired)
+    }
+
     func testSelectedPeriodSetsAndTermsHaveSeparateCacheKeys() {
         var first = key()
         first.term = "合成学期甲"

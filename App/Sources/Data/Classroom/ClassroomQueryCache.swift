@@ -6,6 +6,19 @@ actor ClassroomQueryCache {
     static let shared = ClassroomQueryCache()
     static let lifetime: TimeInterval = 3600
 
+    static func refreshDue(since lastSuccess: Date, now: Date) -> Bool {
+        let age = now.timeIntervalSince(lastSuccess)
+        return age < 0 || age >= lifetime
+    }
+
+    // 只给当前页面一次延迟恢复机会，认证和业务错误交给用户处理。
+    static func shouldRetry(_ page: FreeClassroom.Page, alreadyRetried: Bool) -> Bool {
+        guard !alreadyRetried, !page.querySucceeded, !page.needsLogin else { return false }
+        return ["超时", "timed out", "网络连接已中断", "connection reset"].contains {
+            page.note.localizedCaseInsensitiveContains($0)
+        }
+    }
+
     struct Key: Encodable {
         let school: String
         let account: String
@@ -30,8 +43,7 @@ actor ClassroomQueryCache {
         var page: FreeClassroom.Page
         let fetchedAt: Date
         func isFresh(at now: Date) -> Bool {
-            let age = now.timeIntervalSince(fetchedAt)
-            return age >= 0 && age < ClassroomQueryCache.lifetime
+            !ClassroomQueryCache.refreshDue(since: fetchedAt, now: now)
         }
     }
 
@@ -44,12 +56,12 @@ actor ClassroomQueryCache {
     }
 
     private let file: URL
-    private var snapshots: [String: Snapshot]
+    // 首次解码在缓存 actor 上执行，避免页面首次访问 shared 时阻塞主线程。
+    private lazy var snapshots = JsonFileStore.read([String: Snapshot].self, from: file) ?? [:]
     private var prepared: [String: PreparedSnapshot] = [:]
 
     init(directory: URL = AppPaths.container) {
         file = directory.appendingPathComponent("classroom_query_cache_v1.json")
-        snapshots = JsonFileStore.read([String: Snapshot].self, from: file) ?? [:]
     }
 
     func cachedPrepared(key: Key, now: Date = Date()) -> PreparedSnapshot? {
@@ -88,11 +100,7 @@ actor ClassroomQueryCache {
         snapshots = snapshots.filter { $0.value.isFresh(at: now ?? Date()) }
         prepared = prepared.filter { snapshots[$0.key] != nil }
         if !force, let cached = snapshots[digest] { return cached }
-        if force {
-            snapshots.removeValue(forKey: digest)
-            prepared.removeValue(forKey: digest)
-            _ = JsonFileStore.write(snapshots, to: file)
-        }
+        // 强刷绕过读取，等新结果到达再落盘，避免网络请求前重写整个缓存。
         let page = try await loader()
         try Task.checkCancellation()
         // 没有节次的今天页、失败和登录提示均不作为一小时快照。
@@ -104,7 +112,8 @@ actor ClassroomQueryCache {
                 failedSave.page.note += (page.note.isEmpty ? "" : "；") + "本地缓存保存失败"
                 return failedSave
             }
-        } else {
+        } else if page.needsLogin || page.querySucceeded {
+            prepared.removeValue(forKey: digest)
             snapshots.removeValue(forKey: digest)
             _ = JsonFileStore.write(snapshots, to: file)
         }
